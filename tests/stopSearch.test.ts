@@ -22,6 +22,17 @@ describe('matchStops', () => {
     expect(matchStops(index, 'meylan', fromGrenoble, 10).map(item => item.id)).toEqual(['B']);
   });
 
+  it('ignores accents, apostrophes and dashes', () => {
+    const extra = buildStopSearchIndex([
+      stop('E', "Grand'Place", 45.16, 5.73, 'Grenoble'),
+      stop('F', 'Notre-Dame Musée', 45.19, 5.73, 'Grenoble'),
+      stop('G', 'Mairie', 45.22, 5.68, 'Saint-Égrève'),
+    ]);
+    expect(matchStops(extra, 'grand place', fromGrenoble, 10).map(item => item.id)).toEqual(['E']);
+    expect(matchStops(extra, 'notre dame musee', fromGrenoble, 10).map(item => item.id)).toEqual(['F']);
+    expect(matchStops(extra, 'saint egreve', fromGrenoble, 10).map(item => item.id)).toEqual(['G']);
+  });
+
   it('respects the limit and ignores blank queries', () => {
     expect(matchStops(index, 'pharmacie', fromGrenoble, 1)).toHaveLength(1);
     expect(matchStops(index, '   ', fromGrenoble, 10)).toEqual([]);

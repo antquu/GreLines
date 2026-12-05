@@ -5,6 +5,7 @@ import { useReconnectCount } from '../hooks/useIsOffline';
 import { tx } from '../i18n';
 ﻿import { useRef, forwardRef, useImperativeHandle, useCallback, useState, useMemo, useEffect, memo } from 'react';
 import type { ForwardedRef } from 'react';
+import type maplibregl from 'maplibre-gl';
 import MapLibreMap, { Marker, Source, Layer } from 'react-map-gl/maplibre';
 import { LiveFollowMarker } from './LiveFollowMarker';
 import { FaWheelchair } from 'react-icons/fa';
@@ -28,6 +29,7 @@ import { midpointOf, type McoLine } from '../services/mcoLines';
 import { usePerfSettings } from '../hooks/usePerfSettings';
 import { motion } from 'framer-motion';
 import { VehicleGlyph } from './VehicleGlyph';
+import { ChristmasMapLayer } from '../christmas/ChristmasMapLayer';
 import { DARK_MODE_MAP_STYLE_URL, LIGHT_MODE_MAP_STYLE_URL } from '../utils/mapStyles';
 import {
   EMPTY_SHARED_MOBILITY,
@@ -229,6 +231,8 @@ export interface MapRef {
   setBottomPadding: (px: number) => void;
   distancePx: (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => number | null;
   snapCenterTo: (lat: number, lon: number) => void;
+  getCenter: () => { lat: number; lon: number } | null;
+  isMoving: () => boolean;
 }
 
 interface ViewportBounds {
@@ -288,6 +292,21 @@ const getPaddedViewportBounds = (bounds: ViewportBounds, zoom: number): Viewport
 const createPlaceholderSprite = (): ImageData => new ImageData(1, 1);
 
 const attemptedMissingImages = new Set<string>();
+
+const SHIELD_LAYER_IDS = ['Road shields', 'Highway shields', 'Highway shields bicolor', 'Highway shields bicolor top'];
+
+const hideEmptyShields = (map: maplibregl.Map) => {
+  for (const id of SHIELD_LAYER_IDS) {
+    if (!map.getLayer(id)) continue;
+    try {
+      const filter = map.getFilter(id);
+      if (JSON.stringify(filter ?? null).includes('"has","ref"')) continue;
+      const hasRef = ['all', ['has', 'ref'], ['!=', ['to-string', ['get', 'ref']], '']];
+      map.setFilter(id, (filter ? ['all', filter, hasRef] : hasRef) as maplibregl.FilterSpecification);
+    } catch {
+    }
+  }
+};
 
 const handleStyleImageMissing = (map: any, event: any) => {
   const id = String(event.id ?? '');
@@ -809,6 +828,11 @@ const MapComponentBase = (
     snapCenterTo: (lat: number, lon: number) => {
       mapRef.current?.easeTo({ center: [lon, lat], duration: 260 });
     },
+    getCenter: () => {
+      const center = mapRef.current?.getCenter();
+      return center ? { lat: center.lat, lon: center.lng } : null;
+    },
+    isMoving: () => Boolean(mapRef.current?.getMap?.()?.isMoving()),
     centerOnLocation: (lat: number, lon: number) => {
       if (mapRef.current) {
         mapRef.current.flyTo({
@@ -1356,6 +1380,18 @@ const MapComponentBase = (
             event.target?.setPixelRatio?.(mapPixelRatio(detectDeviceTier()));
           } catch {
           }
+          const map = event.target;
+          const collapseAttribution = () => {
+            const attribution = wrapperRef.current?.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact');
+            if (!attribution) return;
+            attribution.classList.remove('maplibregl-compact-show');
+            attribution.removeAttribute('open');
+            map?.off?.('sourcedata', collapseAttribution);
+            map?.off?.('styledata', collapseAttribution);
+          };
+          map?.on?.('sourcedata', collapseAttribution);
+          map?.on?.('styledata', collapseAttribution);
+          collapseAttribution();
         }}
         initialViewState={{
           longitude: GRENOBLE_CENTER[1],
@@ -1370,6 +1406,7 @@ const MapComponentBase = (
           const map = evt.target;
           if (!map) return;
           setStopsLayerReady(Boolean(map.getLayer?.(STOPS_LAYER_ID)));
+          hideEmptyShields(map);
           if (styleImageHookRef.current) return;
           styleImageHookRef.current = true;
           map.on('styleimagemissing', (event: any) => handleStyleImageMissing(map, event));
@@ -1399,6 +1436,7 @@ const MapComponentBase = (
         onTouchEnd={cancelLongPress}
         onTouchCancel={cancelLongPress}
       >
+        <ChristmasMapLayer dark={isDarkMode} />
         <Source id="stops" type="geojson" data={stopsFeatureCollection} promoteId="stopId">
           <Layer
             id={STOPS_HIT_LAYER_ID}
@@ -1511,9 +1549,10 @@ const MapComponentBase = (
         {carpoolLabels.map(({ line, at }) => (
           <Marker key={`carpool-${line.code}`} longitude={at[0]} latitude={at[1]} anchor="center">
             <div
-              className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold text-white"
+              className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold"
               style={{
                 backgroundColor: line.color,
+                color: '#ffffff',
                 boxShadow: '0 2px 8px rgba(0,0,0,0.35)',
                 pointerEvents: 'none',
                 whiteSpace: 'nowrap',

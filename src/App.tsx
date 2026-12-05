@@ -15,7 +15,7 @@ import { tx } from './i18n';
 ﻿import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useSyncExternalStore, lazy } from 'react';
 import { flushSync } from 'react-dom';
 import { AnimatePresence, animate, motion, useMotionValue, useTransform, MotionConfig } from 'framer-motion';
-import { MagnifyingGlassIcon, ExclamationTriangleIcon, MapIcon, MapPinIcon, Cog6ToothIcon, XMarkIcon, StarIcon, CloudIcon, BellAlertIcon, ChevronRightIcon } from '@heroicons/react/24/solid';
+import { MagnifyingGlassIcon, ExclamationTriangleIcon, MapIcon, MapPinIcon, Cog6ToothIcon, XMarkIcon, StarIcon, CloudIcon, BellAlertIcon, ChevronRightIcon, PlusIcon } from '@heroicons/react/24/solid';
 import { PlaceIcon } from './components/PlaceIcon';
 import { DesktopSearchResults, TerminusPair } from './components/DesktopSearchResults';
 import { TbBusStop } from 'react-icons/tb';
@@ -52,6 +52,8 @@ import { FavoritesScreen } from './components/FavoritesScreen';
 import { Toast, type ToastMessage } from './components/Toast';
 import { onDevCommand } from './utils/devCommands';
 import { listOuraCards, subscribeToCards, verifyCards, isSupabaseConfigured, type OuraCard } from './services/ouraCard';
+import { OuraWallet } from './components/OuraWallet';
+import { AddCardSheet } from './components/AddCardSheet';
 import { awardTrip, type TripAward } from './services/greLinesPoints';
 import { loadAccount, creditAccount, recordTrip, type Account } from './services/account';
 import { resolveRouteLine } from './utils/routeLineResolver';
@@ -81,6 +83,14 @@ import {
 } from './services/sharedMobility';
 import { toTimetableRouteId } from './services/timetable';
 import { usePerfSettings } from './hooks/usePerfSettings';
+import { useChristmas } from './christmas/season';
+import { clearExpiredRecap, recapPreview, setRecapPreview, recordAppOpen, recordGuidance, recordLine, recordLocation, recordStop } from './recap/recapStore';
+import { useRecapPhase } from './recap/useRecapPhase';
+import { buildRecap, type RecapSummary } from './recap/buildRecap';
+import { demoRecap } from './recap/demoRecap';
+import { syncRecap } from './recap/recapSync';
+import { RecapStories } from './recap/RecapStories';
+import { GiftIcon } from '@heroicons/react/24/solid';
 import {
   canShowInstallGuide,
   hasSeenInstallGuide,
@@ -138,7 +148,7 @@ import {
 } from './services/cms';
 import { isCarpoolStop, isCarpoolLine } from './components/CarpoolStopPanel';
 import { getMcoLines, type McoLine } from './services/mcoLines';
-import { compareTrafficLines, matchesTrafficFilter, trafficCategory, trafficFilters, trafficSubFilters } from './utils/trafficFilters';
+import { compareTrafficLines, homeTrafficCategory, matchesTrafficFilter, trafficCategory, trafficFilters, trafficSubFilters } from './utils/trafficFilters';
 import { TrafficFilterBar } from './components/TrafficFilterBar';
 import { getCachedStopLines, getStopDetail, getStopLines, getStopsByPrefixes, getTrafficLines, getDepartures, planItineraries, refreshStopLines, setActiveNetworks, type RouteLocation, type RouteItinerary } from './services/api';
 import { startNavSimulation, stopNavSimulation } from './utils/devNavSim';
@@ -153,7 +163,7 @@ import type { Line, SearchHistoryItem, Stop, StopDetail, TrafficDetail } from '.
 import type { MapRef } from './components/Map';
 import { usePanelManager } from './hooks/usePanelManager';
 import { useSpotlightShortcut } from './hooks/useSpotlightShortcut';
-import { buildStopSearchIndex, inServedZones, matchStops } from './utils/stopCatalog';
+import { buildStopSearchIndex, foldSearchText, inServedZones, matchStops } from './utils/stopCatalog';
 import { useStopUrlSync } from './hooks/useStopUrlSync';
 import { screenFromPath, useScreenUrl } from './hooks/useScreenUrl';
 import { MapLayersButton } from './components/MapLayersButton';
@@ -231,6 +241,10 @@ function App() {
 
   const [isFavBtnHovered, setIsFavBtnHovered] = useState(false);
   const [isFavPanelHovered, setIsFavPanelHovered] = useState(false);
+  const [isWalletBtnHovered, setIsWalletBtnHovered] = useState(false);
+  const [isWalletPanelHovered, setIsWalletPanelHovered] = useState(false);
+  const [isWalletPinned, setIsWalletPinned] = useState(false);
+  const [isDesktopAddCardOpen, setIsDesktopAddCardOpen] = useState(false);
 
   const [walletCards, setWalletCards] = useState<OuraCard[]>([]);
   const [isAtmoBtnHovered, setIsAtmoBtnHovered] = useState(false);
@@ -258,6 +272,7 @@ function App() {
   const [exploringMap, setExploringMap] = useState(false);
   const exploringMapRef = useRef(false);
   exploringMapRef.current = exploringMap;
+  const [mapOffCenter, setMapOffCenter] = useState(false);
   const [mapPin, setMapPin] = useState<{ lat: number; lon: number } | null>(null);
   const [mapPanSignal, setMapPanSignal] = useState(0);
   const [stopSheetCloseSignal, setStopSheetCloseSignal] = useState(0);
@@ -279,7 +294,7 @@ function App() {
     });
   }, [placeMapPin]);
 
-  const [desktopTrafficFilter, setDesktopTrafficFilter] = useState<string>('all');
+  const [pickedTrafficFilter, setDesktopTrafficFilter] = useState<string | null>(null);
   const [desktopTrafficSubFilter, setDesktopTrafficSubFilter] = useState<string | null>(null);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 1024);
   const currentScreen = isCardFocused
@@ -309,6 +324,7 @@ function App() {
   const [isMobileNotificationPromptOpen, setIsMobileNotificationPromptOpen] = useState(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
   const { settings: perfSettings, setSetting: setPerfSetting } = usePerfSettings();
+  const christmas = useChristmas();
   const [currentLocation, setCurrentLocationState] = useState<{lat: number, lon: number} | null>(null);
   const setCurrentLocation = useCallback((value: { lat: number; lon: number } | null) => {
     if (getFakeLocation()) return;
@@ -321,7 +337,36 @@ function App() {
   useEffect(() => {
     if (currentLocation) setUserArea(currentLocation.lat, currentLocation.lon);
   }, [currentLocation]);
-  const [locationWatchId, setLocationWatchId] = useState<number | null>(null);
+  useEffect(() => {
+    clearExpiredRecap();
+    recordAppOpen();
+  }, []);
+  useEffect(() => {
+    if (currentLocation) recordLocation(currentLocation.lat, currentLocation.lon);
+  }, [currentLocation]);
+  const recapStopId = selectedStop?.id;
+  useEffect(() => {
+    if (recapStopId && selectedStop) recordStop(selectedStop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recapStopId]);
+  const recapLineId = selectedLine?.id;
+  useEffect(() => {
+    if (recapLineId && selectedLine) recordLine(selectedLine);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recapLineId]);
+  const locationWatchIdRef = useRef<number | null>(null);
+  const startLocationWatch = useCallback(() => {
+    if (locationWatchIdRef.current !== null || !navigator.geolocation) return;
+    locationWatchIdRef.current = navigator.geolocation.watchPosition(
+      ({ coords }) => setCurrentLocation({ lat: coords.latitude, lon: coords.longitude }),
+      () => {},
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 },
+    );
+  }, [setCurrentLocation]);
+  useEffect(() => () => {
+    if (locationWatchIdRef.current !== null) navigator.geolocation?.clearWatch(locationWatchIdRef.current);
+    locationWatchIdRef.current = null;
+  }, []);
   const [searchHistoryItems, setSearchHistoryItems] = useState<SearchHistoryItem[]>(() => {
     try {
       const saved = localStorage.getItem('greLines_searchHistoryItems');
@@ -419,7 +464,7 @@ function App() {
       if (frame) cancelAnimationFrame(frame);
     };
   }, [isMobile, mapVisibleBottom]);
-  const showRecenter = exploringMap || !currentLocation;
+  const showRecenter = exploringMap || !currentLocation || mapOffCenter;
   useEffect(() => {
     const fade = animate(recenterShown, showRecenter ? 1 : 0, { duration: 0.25 });
     const lift = animate(layersLift, showRecenter ? 56 : 0, { type: 'spring', stiffness: 380, damping: 32 });
@@ -821,6 +866,76 @@ function App() {
   }, [debouncedSearchQuery, matchedStops.length]);
 
   const [allLines, setAllLines] = useState<AllLinesLine[]>([]);
+  const [isRecapOpen, setIsRecapOpen] = useState(false);
+  const phase = useRecapPhase();
+  const recapReady = phase === 'open' || (phase === 'collecting' && recapPreview());
+  const [recapSyncTick, setRecapSyncTick] = useState(0);
+  const recapSummary = useMemo(
+    () => (recapReady ? buildRecap(allLines, stops) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [recapReady, allLines, stops.length, isRecapOpen, recapSyncTick],
+  );
+  useEffect(() => {
+    syncRecap().then(changed => {
+      if (changed) setRecapSyncTick(tick => tick + 1);
+    });
+  }, []);
+  const openRecap = useCallback(() => {
+    setIsRecapOpen(true);
+    syncRecap(true).then(changed => {
+      if (changed) setRecapSyncTick(tick => tick + 1);
+    });
+  }, []);
+  const [testRecap, setTestRecap] = useState<RecapSummary | null>(null);
+  const shownRecap = recapSummary ?? testRecap;
+  const [recapToast, setRecapToast] = useState<ToastMessage | null>(null);
+  const [recapNudge, setRecapNudge] = useState(false);
+  const announceRecap = useCallback(() => {
+    const fr = language === 'fr';
+    setRecapToast({
+      id: `recap-${Date.now()}`,
+      text: fr ? 'Votre récap 2026 est disponible' : 'Your 2026 recap is ready',
+      detail: fr ? (isMobile ? 'Touchez pour le voir' : 'Cliquez pour le voir') : isMobile ? 'Tap to see it' : 'Click to see it',
+      icon: <GiftIcon className="h-5 w-5" />,
+    });
+  }, [language, isMobile]);
+  const onRecapToastClick = useCallback(() => {
+    if (isMobile) {
+      setIsFavoritesOpen(false);
+      setIsAccountOpen(true);
+      return;
+    }
+    setRecapNudge(true);
+    window.setTimeout(() => setRecapNudge(false), 6000);
+  }, [isMobile]);
+  useEffect(() => {
+    if (phase !== 'open' || !recapSummary) return;
+    try {
+      if (localStorage.getItem('greLines_recapAnnounced') === '1') return;
+      localStorage.setItem('greLines_recapAnnounced', '1');
+    } catch {
+      return;
+    }
+    announceRecap();
+  }, [phase, recapSummary, announceRecap]);
+  useEffect(
+    () =>
+      onDevCommand('recap', args => {
+        const mode = (args[0] ?? '').toLowerCase();
+        if (mode === 'off') {
+          setRecapPreview(false);
+          setTestRecap(null);
+          setIsRecapOpen(false);
+          setRecapToast(null);
+          return;
+        }
+        setRecapPreview(true);
+        const real = mode === 'demo' ? null : buildRecap(allLines, stops);
+        setTestRecap(real ? null : demoRecap(allLines));
+        announceRecap();
+      }),
+    [allLines, stops, announceRecap],
+  );
   const normalizeLineSearch = (value: string) =>
     value.toLowerCase().replace(/^sem[:_]/, '');
 
@@ -832,7 +947,7 @@ function App() {
       return (
         line.shortName.toLowerCase().includes(q) ||
         normalizedId.includes(q) ||
-        line.longName.toLowerCase().includes(q)
+        foldSearchText(line.longName).includes(foldSearchText(q))
       );
     }).slice(0, 6);
   }, [searchQuery, allLines]);
@@ -1163,6 +1278,7 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [isTrafficPanelOpen]);
   const isFavPanelOpen = isFavBtnHovered || isFavPanelHovered;
+  const isWalletPanelOpen = isWalletBtnHovered || isWalletPanelHovered || isWalletPinned;
   const isAtmoPanelOpen = isAtmoBtnHovered || isAtmoPanelHovered;
 
   useEffect(() => {
@@ -1226,6 +1342,13 @@ function App() {
   const firstFavoriteLoading = favoritesList.length > 0 && (favoritesDetails[0]?.loading ?? true);
 
   const trafficFiltersRef = useWheelScroll<HTMLDivElement>();
+  const homeTraffic = homeTrafficCategory(locatedArea.city);
+  const desktopTrafficFilters = useMemo(
+    () => trafficFilters(new Set(Array.from(trafficInfo.keys()).map(line => trafficCategory(line, allLinesLookup))), language, homeTraffic),
+    [trafficInfo, allLinesLookup, language, homeTraffic],
+  );
+  const desktopTrafficFilter =
+    pickedTrafficFilter ?? (homeTraffic && desktopTrafficFilters.some(filter => filter.key === homeTraffic) ? homeTraffic : 'all');
 
   const mapRef = useRef<MapRef>(null);
   const [mapPickTarget, setMapPickTarget] = useState<MapPickTarget | null>(null);
@@ -1937,25 +2060,12 @@ function App() {
 
     setLocationError(null);
 
-    if (locationWatchId !== null) {
-      navigator.geolocation.clearWatch(locationWatchId);
-      setLocationWatchId(null);
-    }
-
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         setCurrentLocation({ lat: coords.latitude, lon: coords.longitude });
         mapRef.current?.centerOnLocation(coords.latitude, coords.longitude);
         setLocationError(null);
-
-        const watchId = navigator.geolocation.watchPosition(
-          ({ coords }) => {
-            setCurrentLocation({ lat: coords.latitude, lon: coords.longitude });
-          },
-          () => {},
-          { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
-        );
-        setLocationWatchId(watchId);
+        startLocationWatch();
       },
       (err) => {
         const isFr = language === 'fr';
@@ -1971,7 +2081,7 @@ function App() {
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
-  }, [locationWatchId, language]);
+  }, [language, setCurrentLocation, startLocationWatch]);
 
   const launchLocatedRef = useRef(false);
   const networksRef = useRef(perfSettings.networks);
@@ -1987,6 +2097,7 @@ function App() {
           setPerfSetting('networks', [...networksRef.current, city.network]);
         }
         setCurrentLocation({ lat: coords.latitude, lon: coords.longitude });
+        startLocationWatch();
         let tries = 0;
         const center = () => {
           if (mapRef.current) mapRef.current.centerOnLocation(coords.latitude, coords.longitude);
@@ -1997,7 +2108,7 @@ function App() {
       () => {},
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 5 * 60 * 1000 },
     );
-  }, [isMobile, setPerfSetting]);
+  }, [isMobile, setPerfSetting, setCurrentLocation, startLocationWatch]);
 
   useEffect(() => {
     if (!selectedAddress) return;
@@ -2007,26 +2118,13 @@ function App() {
     }
   }, [selectedAddress, setPerfSetting]);
 
+  const handleLocationClickRef = useRef(handleLocationClick);
+  handleLocationClickRef.current = handleLocationClick;
   useEffect(() => {
     if (!autoLocation || !navigator.geolocation || !isMobile) return;
+    handleLocationClickRef.current();
+  }, [autoLocation, isMobile]);
 
-    handleLocationClick();
-
-  }, [autoLocation, isMobile, handleLocationClick]);
-
-  useEffect(() => {
-    if (locationError) {
-      const timer = window.setTimeout(() => setLocationError(null), 3000);
-      return () => window.clearTimeout(timer);
-    }
-  }, [locationError]);
-  useEffect(() => {
-    return () => {
-      if (locationWatchId !== null) {
-        navigator.geolocation?.clearWatch(locationWatchId);
-      }
-    };
-  }, [locationWatchId]);
 
   const [hasOpenedNearbyOnce, setHasOpenedNearbyOnce] = useState(false);
   const geolocStartedRef = useRef(false);
@@ -2071,7 +2169,7 @@ function App() {
         language: 'Langue', refreshInterval: 'Rafraîchissement', autoLocation: 'Centrer automatiquement',
         atmoFollowMap: 'Qualité de l’air de la ville regardée',
         searchHistory: 'Historique de recherche', theme: 'Thème', accentColor: 'Couleur accent',
-        fontSize: 'Taille du texte', compactMode: 'Mode compact', autoSync: 'Actualisation auto',
+        fontSize: 'Taille du texte', compactMode: 'Mode compact', christmasTheme: 'Thème de Noël', autoSync: 'Actualisation auto',
         clearCache: 'Effacer le cache', localStorageInfo: 'Paramètres stockés localement', noStops: 'Aucun arrêt visible',
       },
       options: {
@@ -2128,7 +2226,7 @@ function App() {
         language: 'Language', refreshInterval: 'Refresh Interval', autoLocation: 'Auto-center location',
         atmoFollowMap: 'Air quality follows the map',
         searchHistory: 'Search history', theme: 'Theme', accentColor: 'Accent color',
-        fontSize: 'Font Size', compactMode: 'Compact mode', autoSync: 'Auto-sync departures',
+        fontSize: 'Font Size', compactMode: 'Compact mode', christmasTheme: 'Christmas theme', autoSync: 'Auto-sync departures',
         clearCache: 'Clear cache & data', localStorageInfo: 'Settings saved locally', noStops: 'No stops visible',
       },
       options: {
@@ -2352,6 +2450,54 @@ function App() {
   const [homeSnap, setHomeSnap] = useState(0);
   const followPayload = followToken ? followState.payload : null;
 
+  const mapFollowsUserRef = useRef(false);
+  mapFollowsUserRef.current = isMobile && !exploringMap && !selectedStop && !selectedAddress && !selectedLine
+    && !isRouteSidebarOpen && !followToken && !mapPickTarget && !sharedSelection;
+  const lastLocationRef = useRef<{ lat: number; lon: number } | null>(null);
+  useEffect(() => {
+    const previous = lastLocationRef.current;
+    lastLocationRef.current = currentLocation;
+    const map = mapRef.current;
+    if (!currentLocation || !map || map.isMoving()) return;
+    const center = map.getCenter();
+    if (!center) return;
+    const gap = map.distancePx(center, currentLocation) ?? 0;
+    const previousGap = previous ? map.distancePx(center, previous) : null;
+    const wasCentered = previousGap !== null && previousGap <= MAP_PIN_MAGNET_PX;
+    if (wasCentered && mapFollowsUserRef.current) {
+      if (gap > 1) map.snapCenterTo(currentLocation.lat, currentLocation.lon);
+      setMapOffCenter(false);
+      return;
+    }
+    setMapOffCenter(gap > MAP_PIN_MAGNET_PX);
+  }, [currentLocation]);
+
+  const currentLocationRef = useRef(currentLocation);
+  currentLocationRef.current = currentLocation;
+  useEffect(() => {
+    if (!isMobile || !navigator.geolocation) return;
+    let lastRefresh = 0;
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || !currentLocationRef.current || getFakeLocation()) return;
+      const now = Date.now();
+      if (now - lastRefresh < 3000) return;
+      lastRefresh = now;
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => setCurrentLocation({ lat: coords.latitude, lon: coords.longitude }),
+        () => {},
+        { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 },
+      );
+    };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('pageshow', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('pageshow', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [isMobile, setCurrentLocation]);
+
   const followLegs = followPayload?.legs;
   const followLegsKey = useMemo(
     () =>
@@ -2496,9 +2642,11 @@ function App() {
         setExploringMap(true);
       }}
       onMoveSettled={(lat, lon) => {
-        if (!exploringMapRef.current || !currentLocation) return;
+        if (!currentLocation) return;
         const gap = mapRef.current?.distancePx({ lat, lon }, currentLocation);
-        if (gap === null || gap === undefined || gap > MAP_PIN_MAGNET_PX) return;
+        if (gap === null || gap === undefined) return;
+        setMapOffCenter(gap > MAP_PIN_MAGNET_PX);
+        if (!exploringMapRef.current || gap > MAP_PIN_MAGNET_PX) return;
         exploringMapRef.current = false;
         setExploringMap(false);
         setMapPin(null);
@@ -2538,7 +2686,7 @@ function App() {
       ) : servedStopPoints}
       isDarkMode={isDarkMode}
     />
-  ), [stops, selectedStop, currentLocation, handleStopClick, selectedAddress, addressNearbyStopIds, lineGeometries, servedStopPoints, routeFrom, routeTo, routeLineGeoJSON, routeStopsGeoJSON, routeLineBadges, selectedRouteItinerary, mapPickTarget, isDarkMode, visibleSharedMobility, sharedSelection, highlightedVehicleId, showFollow, followToken, followMinimized, followMarker?.lat, followMarker?.lon]);
+  ), [stops, selectedStop, currentLocation, handleStopClick, selectedAddress, addressNearbyStopIds, lineGeometries, servedStopPoints, routeFrom, routeTo, routeLineGeoJSON, routeStopsGeoJSON, routeLineBadges, selectedRouteItinerary, mapPickTarget, isDarkMode, visibleSharedMobility, sharedSelection, highlightedVehicleId, showFollow, followToken, followMinimized, followMarker?.lat, followMarker?.lon, carpoolMapLines, describeMapPoint, disruptedLineCodes, handleMapCenterChange, handleMapLongPress, isMobile, isSidebarOpen, lab.open]);
 
   useEffect(() => {
     if (!selectedRouteItinerary || !routeLineGeoJSON) return;
@@ -2572,40 +2720,12 @@ function App() {
   return (
     <MotionConfig reducedMotion={perfSettings.animations ? 'never' : 'always'}>
     <div className="relative h-screen w-screen overflow-hidden bg-gray-950">
-      <AnimatePresence>
-        {locationError && (
-          <motion.div
-            key="location-error"
-            initial={{ opacity: 0, y: -32 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -32 }}
-            drag="y"
-            dragElastic={0.2}
-            onDragEnd={(_, info) => {
-              if (info.offset.y > 60 || info.velocity.y > 300) {
-                setLocationError(null);
-              }
-            }}
-            style={{ top: 'max(calc(var(--gl-safe-top) + 0.5rem), 1rem)' }}
-            className={`fixed left-1/2 z-[1300] -translate-x-1/2 max-w-[min(92vw,420px)] rounded-full px-4 py-2 text-sm font-semibold shadow-2xl ${
-              isDarkMode
-                ? 'border border-red-500/40 bg-red-900/95 text-white shadow-red-950/40'
-                : 'border border-red-300 bg-white/95 text-red-900 shadow-red-300/40'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-3">
-              <span className="min-w-0 truncate">{locationError}</span>
-              <button
-                onClick={() => setLocationError(null)}
-                className="text-xs font-semibold text-current opacity-80 transition hover:opacity-100"
-                aria-label={tx(language === 'fr').common.closeLocationNotice}
-              >
-                ✕
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Toast
+        message={locationError ? { id: locationError, text: locationError, icon: <MapPinIcon className="h-5 w-5" /> } : null}
+        isLight={effectiveTheme === 'light'}
+        durationMs={3000}
+        onDismiss={() => setLocationError(null)}
+      />
       <div className="absolute inset-0 z-0">
         {error ? (
           <div className="h-full flex items-center justify-center bg-red-950">
@@ -2617,10 +2737,20 @@ function App() {
       </div>
 
       {!error && (
-        <LaunchScreen done={!isLoadingOverlayVisible} theme={effectiveTheme} isMobile={isMobile} />
+        <LaunchScreen
+          done={!isLoadingOverlayVisible}
+          theme={effectiveTheme}
+          isMobile={isMobile}
+          christmas={christmas.active}
+          christmasAnimated={christmas.animated}
+        />
       )}
 
       <OfflineLaunchScreen language={language} />
+
+      {isRecapOpen && shownRecap && (
+        <RecapStories summary={shownRecap} language={language} onClose={() => setIsRecapOpen(false)} />
+      )}
 
       <DevConsole />
       {followToken && (
@@ -2755,6 +2885,26 @@ function App() {
         )}
       </DeferredPanel>
 
+      {!isMobile && !IS_CITY_SITE && (
+        <AddCardSheet
+          isOpen={isDesktopAddCardOpen}
+          language={language}
+          theme={effectiveTheme}
+          allowScan={false}
+          allowSelfie
+          variant="dialog"
+          onClose={() => {
+            setIsDesktopAddCardOpen(false);
+            setIsWalletPinned(false);
+          }}
+          onSaved={card => {
+            setWalletCards(current => [...current.filter(entry => entry.id !== card.id), card]);
+            setIsDesktopAddCardOpen(false);
+            setIsWalletPinned(false);
+          }}
+        />
+      )}
+
       <TripCompleteScreen
         isOpen={tripAward !== null}
         award={tripAward}
@@ -2826,6 +2976,7 @@ function App() {
 
       <DeferredPanel isOpen={isSettingsOpen}>
       <SettingsPanel
+        onOpenRecap={shownRecap ? openRecap : undefined}
         isOpen={isSettingsOpen}
         settingsState={settingsState}
         setSettingsState={setSettingsState}
@@ -2947,6 +3098,7 @@ function App() {
           }
         }}
         onStartNavigation={GUIDANCE_ENABLED ? () => {
+          recordGuidance();
           if (isMobile && selectedRouteItinerary) saveNavigationSession(selectedRouteItinerary);
           setIsNavigationOpen(true);
         } : undefined}
@@ -3274,6 +3426,83 @@ function App() {
                 </div>
               </div>
 
+              {!IS_CITY_SITE && (
+                <div
+                  onMouseEnter={() => setIsWalletBtnHovered(true)}
+                  onMouseLeave={() => setIsWalletBtnHovered(false)}
+                  className="relative z-50"
+                >
+                  <div
+                    className={`flex items-center justify-center cursor-pointer border transition-all duration-300 overflow-hidden ${
+                      isWalletPanelOpen
+                        ? 'w-96 h-[28rem] rounded-2xl bg-slate-900/95 border-slate-700'
+                        : 'w-10 h-10 rounded-full bg-slate-900/85 hover:bg-slate-900 border-gray-700 shadow-lg'
+                    }`}
+                    title={tx(language === 'fr').app.wallet}
+                  >
+                    {!isWalletPanelOpen && (
+                      <img
+                        src="/assets/oura.png"
+                        alt="OùRA"
+                        className="h-[18px] w-[26px] rounded-[3px] object-cover"
+                        draggable={false}
+                      />
+                    )}
+                    <div
+                      onMouseEnter={() => setIsWalletPanelHovered(true)}
+                      onMouseLeave={() => setIsWalletPanelHovered(false)}
+                      className={`absolute top-0 left-0 z-50 transition-all duration-300 ease-out ${
+                        isWalletPanelOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+                      }`}
+                      style={{ width: '100%', height: '100%' }}
+                    >
+                      <div className="flex h-full w-full flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900/95 shadow-2xl">
+                        <div className="flex flex-shrink-0 items-center justify-between px-3 pb-2 pt-3">
+                          <div className="flex items-center gap-2">
+                            <img
+                              src="/assets/oura.png"
+                              alt=""
+                              className="h-4 w-[22px] rounded-[2px] object-cover"
+                              draggable={false}
+                            />
+                            <h3 className="text-sm font-semibold text-slate-300">
+                              {tx(language === 'fr').app.wallet}
+                            </h3>
+                          </div>
+                          {isSupabaseConfigured && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsWalletPinned(true);
+                                setIsDesktopAddCardOpen(true);
+                              }}
+                              className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-slate-200 transition hover:bg-slate-700"
+                              aria-label={tx(language === 'fr').app.addACard}
+                              title={tx(language === 'fr').app.addACard}
+                            >
+                              <PlusIcon className="h-4 w-4" />
+                            </button>
+                          )}
+                        </div>
+                        <div className="relative min-h-0 flex-1 overflow-hidden px-4 pb-4">
+                          <OuraWallet
+                            variant="panel"
+                            cards={walletCards}
+                            language={language}
+                            theme={effectiveTheme}
+                            disabled={!isSupabaseConfigured}
+                            onAddCard={() => {
+                              setIsWalletPinned(true);
+                              setIsDesktopAddCardOpen(true);
+                            }}
+                            onCardsChange={setWalletCards}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {!IS_CITY_SITE && (
               <div
@@ -3356,10 +3585,7 @@ function App() {
                       </div>
 
                       {trafficPanelContentMounted && <TrafficFilterBar
-                        filters={trafficFilters(
-                          new Set(Array.from(trafficInfo.keys()).map(line => trafficCategory(line, allLinesLookup))),
-                          language,
-                        )}
+                        filters={desktopTrafficFilters}
                         active={desktopTrafficFilter}
                         onSelect={setDesktopTrafficFilter}
                         subFilters={trafficSubFilters(desktopTrafficFilter, Array.from(trafficInfo.keys()), allLinesLookup, language)}
@@ -3376,7 +3602,7 @@ function App() {
                             .filter(([line]) =>
                               matchesTrafficFilter(line, desktopTrafficFilter, desktopTrafficSubFilter, allLinesLookup),
                             )
-                            .sort(([a], [b]) => compareTrafficLines(a, b, allLinesLookup));
+                            .sort(([a], [b]) => compareTrafficLines(a, b, allLinesLookup, homeTraffic));
 
                           if (filteredEntries.length === 0) {
                             return (
@@ -3439,6 +3665,19 @@ function App() {
                   </div>
                 </div>
               </div>
+              {shownRecap && (
+                <button
+                  type="button"
+                  onClick={openRecap}
+                  className={`group relative z-40 flex h-10 items-center overflow-hidden rounded-full border bg-white pl-[10px] pr-[10px] text-slate-900 shadow-lg transition-all duration-300 ${recapNudge ? 'border-slate-900 ring-4 ring-slate-900/10' : 'border-slate-200'}`}
+                  aria-label={language === 'fr' ? 'Récap 2026' : '2026 Recap'}
+                >
+                  <GiftIcon className="h-5 w-5 flex-shrink-0" />
+                  <span className={`overflow-hidden whitespace-nowrap text-[0.9375rem] font-semibold transition-all duration-300 ${recapNudge ? 'ml-2 max-w-[140px] opacity-100' : 'max-w-0 opacity-0'} group-hover:ml-2 group-hover:max-w-[140px] group-hover:opacity-100 group-focus-visible:ml-2 group-focus-visible:max-w-[140px] group-focus-visible:opacity-100`}>
+                    {language === 'fr' ? 'Récap 2026' : '2026 Recap'}
+                  </span>
+                </button>
+              )}
               <MaintenancePill
                 leftInset={(timetableTarget !== null ? 768 : 0) || (isSidebarOpen || selectedLine !== null || selectedAddress !== null || sharedSelection !== null ? 384 : 0)}
                 rightInset={isRouteSidebarOpen || isJourneyPickerOpen ? 448 : 0}
@@ -3680,6 +3919,7 @@ function App() {
           onCardsChange={setWalletCards}
           settings={(
             <SettingsPanel
+              onOpenRecap={shownRecap ? openRecap : undefined}
               variant="inline"
               isOpen
               settingsState={settingsState}
@@ -3745,6 +3985,7 @@ function App() {
           language={language}
           theme={effectiveTheme}
           lineLookup={allLinesLookup}
+          homeCategory={homeTraffic}
         />
       )}
 
@@ -4033,6 +4274,13 @@ function App() {
           setIsFavoritesOpen(false);
           setIsAccountOpen(true);
         }}
+      />
+      <Toast
+        message={recapToast}
+        isLight={effectiveTheme === 'light'}
+        durationMs={7000}
+        onDismiss={() => setRecapToast(null)}
+        onClick={onRecapToastClick}
       />
       <Toast
         message={testToast}

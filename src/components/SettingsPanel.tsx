@@ -17,6 +17,7 @@ import {
   MinusIcon,
   ArrowsPointingInIcon,
   ArrowsPointingOutIcon,
+  GiftIcon,
 } from '@heroicons/react/24/solid';
 import { FaWheelchair } from 'react-icons/fa';
 import { MinimalScreen } from './MinimalScreen';
@@ -48,6 +49,7 @@ import {
   setNotificationsEnabled,
 } from '../services/tripNotifications';
 import { tx, type Messages } from '../i18n';
+import { isChristmasSeason } from '../christmas/season';
 
 interface SettingsPanelProps {
   variant?: 'panel' | 'inline';
@@ -82,6 +84,7 @@ interface SettingsPanelProps {
   setAtmoFollowMap: (value: boolean) => void;
   setAutoLocation: (v: boolean) => void;
   onOpenInstallGuide?: () => void;
+  onOpenRecap?: () => void;
   showInstallGuide?: boolean;
   appData: { version: string; credits: Array<{ role: string; name: string; link?: string }> } | null;
   text: any;
@@ -89,26 +92,29 @@ interface SettingsPanelProps {
   panelRef: React.RefObject<HTMLDivElement | null>;
 }
 
-const Toggle = ({ value, onChange }: { value: boolean; onChange: () => void }) => (
-  <motion.button
-    onClick={onChange}
-    role="switch"
-    aria-checked={value}
-    whileTap={{ scale: 0.94 }}
-    className="w-[51px] h-[31px] rounded-full transition-colors flex-shrink-0 relative shadow-inner"
-    style={{ backgroundColor: value ? '#34c759' : '#39393d' }}
-  >
-    <motion.span
-      animate={{ x: value ? 20 : 0 }}
-      transition={{ type: 'spring', stiffness: 520, damping: 32 }}
-      className="absolute top-[2px] left-[2px] w-[27px] h-[27px] bg-white rounded-full shadow-sm"
-    />
-  </motion.button>
-);
-
 const BareSettings = createContext(false);
 
 const SettingsLight = createContext(false);
+
+const Toggle = ({ value, onChange }: { value: boolean; onChange: () => void }) => {
+  const isLight = useContext(SettingsLight);
+  return (
+    <motion.button
+      onClick={onChange}
+      role="switch"
+      aria-checked={value}
+      whileTap={{ scale: 0.94 }}
+      className="w-[51px] h-[31px] rounded-full transition-colors flex-shrink-0 relative shadow-inner"
+      style={{ backgroundColor: value ? '#34c759' : isLight ? '#e9e9ea' : '#39393d' }}
+    >
+      <motion.span
+        animate={{ x: value ? 20 : 0 }}
+        transition={{ type: 'spring', stiffness: 520, damping: 32 }}
+        className="absolute top-[2px] left-[2px] w-[27px] h-[27px] bg-white rounded-full shadow-sm"
+      />
+    </motion.button>
+  );
+};
 
 const Row = ({
   label,
@@ -123,7 +129,7 @@ const Row = ({
   const isLight = useContext(SettingsLight);
   return (
     <div
-      className={`flex items-center justify-between py-3.5 ${bare ? 'px-1' : 'px-4'} ${
+      className={`flex items-center justify-between gap-4 py-3.5 ${bare ? 'px-1' : 'px-4'} ${
         last
           ? ''
           : `border-b ${
@@ -138,7 +144,7 @@ const Row = ({
       }`}
     >
       <span className={`text-[0.9375rem] ${isLight ? 'text-slate-900' : 'text-white'}`}>{label}</span>
-      <div className="flex-shrink-0">{children}</div>
+      <div className="flex min-w-0 max-w-[60%] flex-shrink-0 justify-end">{children}</div>
     </div>
   );
 };
@@ -340,6 +346,7 @@ export function SettingsPanel({
   setAtmoFollowMap,
   setAutoLocation,
   onOpenInstallGuide,
+  onOpenRecap,
   compactThemes = false,
   showInstallGuide = false,
   appData,
@@ -641,9 +648,14 @@ export function SettingsPanel({
             ]}
           />
         </Row>
-        <Row label={text.labels.compactMode} last>
+        <Row label={text.labels.compactMode} last={!isChristmasSeason()}>
           <Toggle value={compactMode} onChange={() => setCompactMode(!compactMode)} />
         </Row>
+        {isChristmasSeason() && (
+          <Row label={text.labels.christmasTheme} last>
+            <Toggle value={perf.christmasTheme} onChange={() => setSetting('christmasTheme', !perf.christmasTheme)} />
+          </Row>
+        )}
       </Group>
 
       <Group>
@@ -844,7 +856,7 @@ export function SettingsPanel({
       <Group title={tx(language === 'fr').settingsPanel.dataSources}>
         {DATA_SOURCES.map((source, index) => (
           <Row key={source.what} label={tx(language === 'fr').settingsPanel.sources[source.what]} last={index === DATA_SOURCES.length - 1}>
-            <span className="text-right text-[0.8125rem] leading-snug text-slate-400">{source.who}</span>
+            <span className="text-right text-[0.8125rem] leading-snug text-slate-400 [overflow-wrap:anywhere]">{source.who}</span>
           </Row>
         ))}
       </Group>
@@ -1063,6 +1075,34 @@ export function SettingsPanel({
               </span>
             </span>
             <ChevronRightIcon className={`h-5 w-5 flex-shrink-0 ${rowInk}`} />
+          </button>
+        )}
+
+        {onOpenRecap && (
+          <button
+            type="button"
+            onClick={onOpenRecap}
+            className="block w-full overflow-hidden rounded-3xl text-left transition active:scale-[0.99]"
+            style={{ backgroundColor: isLight ? '#ffffff' : '#0a0a0a' }}
+          >
+            <span className="flex items-center gap-2 px-5 pt-5 text-[0.9375rem] font-medium" style={{ color: isLight ? '#525252' : '#a3a3a3' }}>
+              <GiftIcon className="h-5 w-5" />
+              {isFrench ? 'Disponible' : 'Ready'}
+            </span>
+            <span className="block px-5 pt-1 text-[1.6rem] font-bold leading-tight tracking-[-0.01em]" style={{ color: isLight ? '#0a0a0a' : '#ffffff' }}>
+              {isFrench ? 'Ton Récap 2026' : 'Your 2026 Recap'}
+            </span>
+            <span className="mt-1 block px-5 pb-4 text-[0.9375rem]" style={{ color: isLight ? '#525252' : 'rgba(255,255,255,0.7)' }}>
+              {isFrench ? 'Tes lignes, tes arrêts, tes trajets de l’année.' : 'Your lines, stops and trips of the year.'}
+            </span>
+            <svg viewBox="0 0 320 46" className="block w-full" aria-hidden>
+              <rect x="-6" y="30" width="96" height="16" rx="8" fill="#3376B8" />
+              <rect x="70" y="14" width="80" height="16" rx="8" fill="#479A45" />
+              <circle cx="168" cy="36" r="10" fill="#FFD400" />
+              <rect x="188" y="4" width="64" height="16" rx="8" fill="#C20078" />
+              <rect x="232" y="28" width="96" height="16" rx="8" fill={isLight ? '#0a0a0a' : '#ffffff'} opacity="0.9" />
+              <circle cx="286" cy="12" r="7" fill="#F28E1C" />
+            </svg>
           </button>
         )}
 

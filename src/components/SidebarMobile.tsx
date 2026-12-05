@@ -217,7 +217,8 @@ const CopyButton = ({ value, copyLabel, copiedLabel }: { value: string; copyLabe
       onClick={handle}
       animate={{ backgroundColor: copied ? '#10b981' : '#2563eb' }}
       transition={{ duration: 0.2 }}
-      className="px-3 py-2 text-white rounded-xl text-xs font-semibold flex-shrink-0 flex items-center justify-center gap-1.5 min-w-[72px]"
+      style={{ color: '#ffffff' }}
+      className="px-3 py-2 rounded-xl text-xs font-semibold flex-shrink-0 flex items-center justify-center gap-1.5 min-w-[72px]"
     >
       {copied ? (
         <>

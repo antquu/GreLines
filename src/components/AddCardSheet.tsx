@@ -14,6 +14,7 @@ import { attachKnownCard, findKnownCard, saveTestCard, lookupOuraCard, saveOuraC
 import { getOuraTerms } from './ouraTermsContent';
 import { scanCard, toCanvas, waitForSteadyFrame } from '../services/cardOcr';
 import { tx } from '../i18n';
+import { Toast } from './Toast';
 
 interface AddCardSheetProps {
   isOpen: boolean;
@@ -22,6 +23,7 @@ interface AddCardSheetProps {
   onClose: () => void;
   onSaved: (card: OuraCard) => void;
   allowScan?: boolean;
+  allowSelfie?: boolean;
   variant?: 'sheet' | 'dialog' | 'screen';
   linkOnly?: boolean;
 }
@@ -122,7 +124,7 @@ function DrawnCheck({ className = '' }: { className?: string }) {
   );
 }
 
-export function AddCardSheet({ isOpen, language, theme = 'dark', onClose, onSaved, allowScan = true, variant = 'sheet', linkOnly = false }: AddCardSheetProps) {
+export function AddCardSheet({ isOpen, language, theme = 'dark', onClose, onSaved, allowScan = true, allowSelfie = allowScan, variant = 'sheet', linkOnly = false }: AddCardSheetProps) {
   const isDialog = variant === 'dialog';
   const isScreen = variant === 'screen';
   const text = getText(language);
@@ -152,15 +154,7 @@ export function AddCardSheet({ isOpen, language, theme = 'dark', onClose, onSave
   const scanRunRef = useRef(0);
 
   const [toast, setToast] = useState<string | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
-  const announce = (message: string) => {
-    setToast(message);
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
-  };
-  useEffect(() => () => {
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-  }, []);
+  const announce = (message: string) => setToast(message);
 
   const dragStartRef = useRef<number | null>(null);
   const dragYRef = useRef(0);
@@ -260,15 +254,15 @@ export function AddCardSheet({ isOpen, language, theme = 'dark', onClose, onSave
       setStep('terms');
       return;
     }
-    const skipSelfie = existing !== null || !allowScan;
+    const skipSelfie = existing !== null || !allowSelfie;
     setIdentityDone(skipSelfie);
     setStep(skipSelfie ? 'identity' : 'selfie');
   };
 
   const acceptTerms = () => {
     setTermsAccepted(true);
-    setIdentityDone(!allowScan);
-    setStep(allowScan ? 'selfie' : 'identity');
+    setIdentityDone(!allowSelfie);
+    setStep(allowSelfie ? 'selfie' : 'identity');
   };
 
   const verify = async (
@@ -537,7 +531,7 @@ export function AddCardSheet({ isOpen, language, theme = 'dark', onClose, onSave
     setError(null);
     if (step === 'identity') {
       setStep(
-        identityDone && allowScan && !known ? 'selfie'
+        identityDone && allowSelfie && !known ? 'selfie'
         : !known && termsAccepted ? 'terms'
         : wasScanned ? 'scan' : 'manual',
       );
@@ -557,6 +551,8 @@ export function AddCardSheet({ isOpen, language, theme = 'dark', onClose, onSave
 
   const steps = [text.stepCard, text.stepTerms, text.stepIdentity, text.stepName];
   const humanStep = stepIndex <= 1 ? 1 : stepIndex;
+
+  const firstStep = step === 'manual' && !allowScan;
 
   const isMobileOnly = Boolean((lookup || testCode) && linkOnly && !known);
 
@@ -675,17 +671,11 @@ export function AddCardSheet({ isOpen, language, theme = 'dark', onClose, onSave
 
   return (
     <>
-      {toast && (
-        <div
-          className="gl-drop pointer-events-none fixed inset-x-0 top-0 z-[10010] flex justify-center px-4"
-          style={{ paddingTop: 'max(calc(var(--gl-safe-top) + 4px), 0.75rem)' }}
-        >
-          <div className="flex items-center gap-2 rounded-full border border-white/10 bg-[#141414] px-4 py-2 shadow-2xl">
-            <CheckCircleIcon className="h-5 w-5 flex-shrink-0 text-emerald-400" />
-            <span className="text-sm font-semibold text-white">{toast}</span>
-          </div>
-        </div>
-      )}
+      <Toast
+        message={toast ? { id: toast, text: toast, icon: <CheckCircleIcon className="h-5 w-5" /> } : null}
+        durationMs={2600}
+        onDismiss={() => setToast(null)}
+      />
 
       {!isScreen && (
         <div
@@ -722,14 +712,14 @@ export function AddCardSheet({ isOpen, language, theme = 'dark', onClose, onSave
         onPointerUp={isDialog || isScreen ? undefined : handleDragEnd}
         onPointerCancel={handleDragEnd}
       >
-        {!isScreen && (
+        {!isScreen && !isDialog && (
           <div className="flex justify-center pb-1 pt-3">
             <div className={`h-1.5 w-12 rounded-full ${isLight ? 'bg-slate-300' : 'bg-white/20'}`} />
           </div>
         )}
           <div className="flex h-full min-h-0 flex-col">
-            <div className="flex items-center gap-2 px-3 pb-2">
-              {step !== 'choice' && (
+            <div className={`flex items-center gap-2 pb-2 pr-3 ${isDialog ? 'pt-4' : ''} ${firstStep ? 'pl-6' : 'pl-3'}`}>
+              {step !== 'choice' && !firstStep && (
                 <button
                   type="button"
                   onClick={goBack}
@@ -972,7 +962,7 @@ export function AddCardSheet({ isOpen, language, theme = 'dark', onClose, onSave
                               <CheckCircleIcon className="h-4 w-4 flex-shrink-0" />
                               {text.verified}
                             </span>
-                            {!known && allowScan && (
+                            {!known && allowSelfie && (
                               <button
                                 type="button"
                                 onClick={() => setStep('selfie')}

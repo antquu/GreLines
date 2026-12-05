@@ -222,6 +222,8 @@ export const fr = {
     favorites: 'Favoris',
     noFavoritesYetOpen: 'Aucun favori pour le moment. Ouvre un arrêt et clique sur l’étoile pour en ajouter un.',
     lines: 'Lignes',
+    wallet: 'Portefeuille',
+    addACard: 'Ajouter une carte',
     airQualityIndex: 'Indice Atmo air',
     line: 'Ligne',
     newNotification: 'Nouvelle notification',
@@ -524,7 +526,7 @@ export const fr = {
   mobileNotificationPrompt: {
     enableNotifications: 'Activer les notifications',
     close: 'Fermer',
-    stayInformedDuringYour: 'Restez informe pendant votre trajet',
+    stayInformedDuringYour: 'Restez informé pendant votre trajet',
     weWillAlertYou: 'Nous vous avertirons au moment de partir, de changer ou de descendre.',
     continueWithoutNotifications: 'Continuer sans notifications',
   },

@@ -28,6 +28,8 @@ export interface PerfSettings {
 
   pmrRouting: boolean;
 
+  christmasTheme: boolean;
+
   networks: string[];
 
   networksRevision: number;
@@ -49,6 +51,7 @@ export const DEFAULT_PERF_SETTINGS: PerfSettings = {
   markerCap: 0,
   accessibility: false,
   pmrRouting: false,
+  christmasTheme: true,
   networks: DEFAULT_NETWORK_CODES,
   networksRevision: NETWORKS_REVISION,
 };

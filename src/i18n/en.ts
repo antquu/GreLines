@@ -224,6 +224,8 @@ export const en: Messages = {
     favorites: 'Favorites',
     noFavoritesYetOpen: 'No favorites yet. Open a stop and tap the star to add one.',
     lines: 'Lines',
+    wallet: 'Wallet',
+    addACard: 'Add a card',
     airQualityIndex: 'Air quality index',
     line: 'Line',
     newNotification: 'New notification',

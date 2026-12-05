@@ -5,6 +5,15 @@ import { gtfsLineMode, gtfsShortName } from '../services/gtfsNetwork';
 import { tclCode, tclLogoEntry } from './tclLogos';
 import { CITY_SITE, IS_NANCY } from '../site';
 import { tx } from '../i18n';
+import type { City } from './cities';
+
+export const GRENOBLE_CATEGORY = 'SEM';
+const GRENOBLE_FAMILIES: MetroFamily[] = ['tram', 'chrono', 'proximo', 'flexo'];
+
+export function homeTrafficCategory(city: City | null): string | null {
+  if (!city || CITY_SITE) return null;
+  return city.id === 'grenoble' ? GRENOBLE_CATEGORY : city.network;
+}
 
 export type MetroFamily = 'tram' | 'chrono' | 'proximo' | 'flexo';
 
@@ -76,16 +85,17 @@ function computeTrafficCategory(
   }
   const gtfsCode = gtfsCodeOf(line);
   if (gtfsCode) return gtfsCode;
-  const family = getMetroFamily(line);
-  if (family) return family;
+  if (getMetroFamily(line)) return GRENOBLE_CATEGORY;
   const full = lineLookup?.get(line.toUpperCase().trim())?.id ?? '';
   const network = full.slice(0, 3).toUpperCase();
+  if (network === GRENOBLE_CATEGORY) return GRENOBLE_CATEGORY;
   return NETWORK_FILTERS.some(entry => entry.code === network) ? network : 'other';
 }
 
-export function categoryRank(category: string): number {
+export function categoryRank(category: string, home: string | null = null): number {
+  if (home && category === home) return -1;
   const rank: Record<string, number> = {
-    tram: 0, chrono: 1, proximo: 2, flexo: 3,
+    [GRENOBLE_CATEGORY]: 0,
     'stan-tempo': 0, 'stan-corol': 1, 'stan-urbain': 2, 'stan-suburbain': 3, 'stan-autres': 4,
   };
   return rank[category] ?? 90;
@@ -94,6 +104,7 @@ export function categoryRank(category: string): number {
 export function trafficFilters(
   present: Set<string>,
   language: 'fr' | 'en',
+  home: string | null = null,
 ): Array<{ key: string; label: string }> {
   const isFr = language === 'fr';
   if (IS_NANCY) {
@@ -114,16 +125,18 @@ export function trafficFilters(
       })),
     ];
   }
-  return [
-    { key: 'all', label: tx(isFr).trafficFilters.all },
-    { key: 'tram', label: tx(isFr).trafficFilters.trams },
-    { key: 'chrono', label: 'Chrono' },
-    { key: 'proximo', label: 'Proximo' },
-    { key: 'flexo', label: 'Flexo' },
+  const networks = [
+    { key: GRENOBLE_CATEGORY, label: 'Grenoble' },
     ...NETWORK_FILTERS.filter(entry => present.has(entry.code)).map(entry => ({
       key: entry.code,
       label: entry.label,
     })),
+  ];
+  const own = networks.find(entry => entry.key === home);
+  return [
+    { key: 'all', label: tx(isFr).trafficFilters.all },
+    ...(own ? [own] : []),
+    ...networks.filter(entry => entry !== own),
   ];
 }
 
@@ -176,7 +189,8 @@ function computeSubCategory(
     const mode = GTFS_MODES[gtfsLineMode(line) ?? 'BUS'];
     return mode ? `mode:${mode}` : nameGroup(gtfsShortName(line));
   }
-  if (getMetroFamily(line)) return null;
+  const family = getMetroFamily(line);
+  if (family) return `sem:${family}`;
   const short = lineLookup?.get(line.toUpperCase().trim())?.shortName ?? line.replace(/^[A-Z0-9]{3}[:_]/, '');
   return nameGroup(short);
 }
@@ -184,6 +198,8 @@ function computeSubCategory(
 const NAME_PREFIXES: Record<string, string> = { CIT: 'Citadine', NAV: 'Navette', EXP: 'Express' };
 
 function subLabel(key: string, language: 'fr' | 'en'): string {
+  if (key === 'sem:tram') return tx(language === 'fr').trafficFilters.trams;
+  if (key.startsWith('sem:')) return key.charAt(4).toUpperCase() + key.slice(5);
   if (key.startsWith('mode:')) return tx(language === 'fr').trafficFilters.modes[key.slice(5)] ?? key.slice(5);
   if (key === 'num') return tx(language === 'fr').trafficFilters.numbered;
   if (key === 'other') return tx(language === 'fr').trafficFilters.other;
@@ -195,6 +211,7 @@ function subLabel(key: string, language: 'fr' | 'en'): string {
 
 export function subCategoryRank(sub: string | null): number {
   if (!sub) return 999;
+  if (sub.startsWith('sem:')) return -10 + GRENOBLE_FAMILIES.indexOf(sub.slice(4) as MetroFamily);
   if (sub === 'mode:relais') return 900;
   if (sub.startsWith('mode:')) {
     const index = MODE_ORDER.indexOf(sub.slice(5));
@@ -241,9 +258,10 @@ export function compareTrafficLines(
   a: string,
   b: string,
   lineLookup: Map<string, AllLinesLine> | null | undefined,
+  home: string | null = null,
 ): number {
-  const ra = categoryRank(trafficCategory(a, lineLookup));
-  const rb = categoryRank(trafficCategory(b, lineLookup));
+  const ra = categoryRank(trafficCategory(a, lineLookup), home);
+  const rb = categoryRank(trafficCategory(b, lineLookup), home);
   if (ra !== rb) return ra - rb;
   const sa = subCategoryRank(trafficSubCategory(a, lineLookup));
   const sb = subCategoryRank(trafficSubCategory(b, lineLookup));

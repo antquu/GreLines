@@ -36,6 +36,7 @@ import { Toast } from './Toast';
 import { hapticTap } from '../utils/haptics';
 import type { AllLinesLine } from '../services/allLines';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { foldSearchText } from '../utils/stopCatalog';
 import type { Stop, TrafficDetail } from '../types';
 import { tx } from '../i18n';
 
@@ -767,11 +768,12 @@ export const RouteSidebar = ({ isOpen, onClose, stops, language, isMobile, route
 
   const buildStopSuggestions = (query: string) => {
     const trimmed = query.trim().toLowerCase();
-    if (!trimmed) return [];
+    const folded = foldSearchText(query);
+    if (!trimmed || !folded) return [];
     return stops
       .filter(stop =>
-        stop.name.toLowerCase().includes(trimmed) ||
-        (stop.city?.toLowerCase().includes(trimmed) ?? false) ||
+        foldSearchText(stop.name).includes(folded) ||
+        foldSearchText(stop.city ?? '').includes(folded) ||
         stop.id.toLowerCase().includes(trimmed)
       )
       .slice(0, 6)
@@ -2487,22 +2489,20 @@ export const RouteSidebar = ({ isOpen, onClose, stops, language, isMobile, route
 
         {isOpen && isPicking && (
             <div
-              className="gl-drop fixed inset-x-0 top-0 z-[1000] px-3"
+              className="gl-drop fixed inset-x-0 top-0 z-[1000] flex justify-center px-4"
               style={{ paddingTop: safeTop }}
             >
               <div
-                className={`flex items-center gap-3 rounded-2xl border px-4 py-3 shadow-2xl ${
-                  isLight
-                    ? 'border-slate-200 bg-white/95 text-slate-900 shadow-slate-400/30'
-                    : 'border-slate-800 bg-slate-950/95 text-white shadow-black/50'
-                } backdrop-blur`}
+                className={`flex w-full max-w-[420px] items-center gap-3 rounded-2xl border px-4 py-3 shadow-2xl ${isLight ? 'border-slate-200 shadow-slate-300/50' : 'border-white/5'}`}
+                style={{ backgroundColor: isLight ? 'rgba(255, 255, 255, 0.96)' : 'rgba(10, 10, 10, 0.95)', color: isLight ? '#0a0a0a' : '#ffffff', backdropFilter: 'blur(10px)' }}
               >
-                <MapPinIcon className="h-5 w-5 flex-shrink-0 text-blue-500" />
-                <span className="min-w-0 flex-1 text-sm font-semibold">{text.tapPointOnMap}</span>
+                <MapPinIcon className="h-5 w-5 flex-shrink-0" style={{ color: isLight ? '#0a0a0a' : '#ffffff' }} />
+                <span className="min-w-0 flex-1 text-[0.9375rem] font-semibold" style={{ color: isLight ? '#0a0a0a' : '#ffffff' }}>{text.tapPointOnMap}</span>
                 <button
                   type="button"
                   onClick={onCancelPickLocation}
-                  className="flex-shrink-0 rounded-full px-3 py-2 text-sm font-bold text-blue-500 transition active:scale-95"
+                  className="flex-shrink-0 rounded-full px-3 py-1.5 text-[0.8125rem] font-semibold transition active:scale-95"
+                  style={{ backgroundColor: isLight ? 'rgba(10, 10, 10, 0.06)' : 'rgba(255, 255, 255, 0.12)', color: isLight ? '#0a0a0a' : '#ffffff' }}
                 >
                   {text.cancel}
                 </button>

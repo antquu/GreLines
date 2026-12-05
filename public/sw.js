@@ -1,35 +1,13 @@
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 const VERSION = 'v2';
 const STATIC_CACHE = `grelines-static-${VERSION}`;
 const TILE_CACHE = `grelines-tiles-${VERSION}`;
-/* La page elle-même et les petits fichiers de données publics. */
+
 const SHELL_CACHE = 'grelines-shell-v1';
 
-/* Assez pour le fond de carte gardé d'avance et ce qu'on parcourt ensuite. */
 const TILE_MAX_ENTRIES = 2000;
 const TILE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-/* Les fichiers publics que l'application lit au démarrage. */
 const SHELL_DATA = ['/grelines.json', '/accessible-stops.json'];
 
 self.addEventListener('install', (event) => {
@@ -52,22 +30,6 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-/**
- * Garde toute l'application sur l'appareil.
- *
- * Jusqu'ici, seuls les fichiers déjà ouverts étaient gardés : une page jamais
- * visitée (la fiche horaire, le portefeuille) manquait hors connexion, et la
- * page d'accueil elle-même n'était pas gardée du tout. Sans réseau, rien ne
- * s'ouvrait.
- *
- * La construction publie la liste de ses fichiers ; on la lit, et l'on garde
- * chaque script et chaque feuille de style qui n'y est pas encore. Les images
- * restent gardées à mesure qu'on les voit. Les scripts de l'ancienne version
- * sont retirés au passage : leurs noms changent à chaque version.
- *
- * Relancé à chaque ouverture en ligne, au plus une fois par heure, pour
- * suivre les mises en ligne sans attendre un nouveau service worker.
- */
 let lastPrecache = 0;
 const PRECACHE_EVERY_MS = 60 * 60 * 1000;
 
@@ -91,7 +53,7 @@ async function precacheApp() {
     try {
       manifest = await manifestResponse.json();
     } catch {
-      /* En développement, l'adresse rend la page : pas de liste à lire. */
+
       return;
     }
 
@@ -106,7 +68,6 @@ async function precacheApp() {
     const keys = await cache.keys();
     const present = new Set(keys.map((request) => new URL(request.url).pathname));
 
-    /* Les scripts d'une version passée : plus aucune page ne les demandera. */
     await Promise.all(keys
       .filter((request) => {
         const path = new URL(request.url).pathname;
@@ -128,16 +89,6 @@ async function precacheApp() {
   }
 }
 
-/**
- * La page : le réseau d'abord, pour avoir toujours la dernière version, et la
- * copie gardée quand il ne répond pas. Toutes les adresses de l'application
- * servent la même page ; la copie de « / » vaut donc pour toutes.
- */
-/**
- * Une réponse qu'on peut resservir à une navigation. Une réponse issue d'une
- * redirection est refusée par le navigateur quand elle revient du cache : on
- * en recopie le contenu dans une réponse neuve.
- */
 async function storable(response) {
   if (!response.redirected) return response;
   return new Response(await response.blob(), {
@@ -147,9 +98,6 @@ async function storable(response) {
   });
 }
 
-/* Un réseau qui ne répond pas est pire qu'un réseau absent : passé ce délai,
-   la copie gardée s'affiche, et la vraie page la remplacera au prochain
-   chargement. */
 const PAGE_TIMEOUT_MS = 4000;
 
 async function networkFirstPage(request, waitUntil) {
@@ -180,7 +128,6 @@ async function networkFirstPage(request, waitUntil) {
   }
 }
 
-/** Les données publiques : la copie gardée tout de suite, rafraîchie derrière. */
 async function staleWhileRevalidate(request, waitUntil) {
   const cache = await caches.open(SHELL_CACHE);
   const cached = await cache.match(request);
@@ -213,17 +160,6 @@ function isStaticAsset(url) {
   );
 }
 
-/**
- * Supprime les entrées les plus anciennes quand le cache dépasse la limite.
- *
- * Le Cache Storage ne conserve pas de date : on évince les premières entrées,
- * l'ordre d'insertion étant préservé par la spécification.
- *
- * Appelé rarement, et jamais sur le trajet d'une tuile : `cache.keys()` énumère
- * jusqu'à huit cents entrées. Le faire après chaque mise en cache — donc des
- * dizaines de fois pendant un zoom — retardait l'affichage des rues bien plus
- * sûrement que le rendu lui-même.
- */
 let putsSinceTrim = 0;
 const TRIM_EVERY_N_PUTS = 100;
 
@@ -249,36 +185,33 @@ function isExpired(response) {
   return Number.isFinite(age) && age > TILE_MAX_AGE_MS;
 }
 
-/**
- * Range une réponse sans faire attendre celui qui l'a demandée.
- *
- * Écrire dans le Cache Storage touche le disque. Attendre cette écriture avant
- * de rendre la tuile ajoutait sa latence à chaque tuile de chaque déplacement,
- * pour un bénéfice nul : le contenu est déjà en main.
- */
 function storeInBackground(cacheName, request, response, options) {
   if (!response.ok || response.type === 'opaque') return;
+  if (isPageInsteadOfFile(request, response)) return;
   const copy = response.clone();
   const write = caches
     .open(cacheName)
     .then((cache) => cache.put(request, copy))
     .then(() => { if (options && options.trim) options.trim(); })
     .catch(() => {});
-  // `waitUntil` garde le worker en vie le temps de l'écriture, sans retenir la
-  // réponse.
   if (options && options.waitUntil) options.waitUntil(write);
+}
+
+function isPageInsteadOfFile(request, response) {
+  const path = new URL(request.url).pathname;
+  if (!/\.[a-z0-9]+$/i.test(path) || /\.html?$/i.test(path)) return false;
+  return (response.headers.get('content-type') || '').includes('text/html');
 }
 
 async function cacheFirst(request, cacheName, options = {}) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
 
-  if (cached) {
+  if (cached && isPageInsteadOfFile(request, cached)) {
+    await cache.delete(request);
+  } else if (cached) {
     if (!(options.checkExpiry && isExpired(cached))) return cached;
 
-    // Périmée mais présente : on la rend tout de suite et on rafraîchit
-    // derrière. Une tuile d'une semaine dessine les mêmes rues qu'aujourd'hui —
-    // attendre le réseau pour s'en assurer, c'est l'attente que l'on voit.
     const refresh = fetch(request)
       .then((response) => {
         storeInBackground(cacheName, request, response, options);
@@ -308,6 +241,9 @@ self.addEventListener('fetch', (event) => {
   } catch {
     return;
   }
+
+  // media needs range requests to seek, which cached responses cannot answer
+  if (request.destination === 'audio' || request.destination === 'video' || request.headers.has('range')) return;
 
   const waitUntil = (promise) => event.waitUntil(promise);
 

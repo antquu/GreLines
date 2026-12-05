@@ -21,6 +21,7 @@ interface TrafficPanelMobileProps {
   language: 'fr' | 'en';
   theme?: 'light' | 'dark';
   lineLookup?: Map<string, AllLinesLine>;
+  homeCategory?: string | null;
 }
 
 const getTrafficPanelText = (language: 'fr' | 'en') => {
@@ -36,10 +37,10 @@ const getTrafficPanelText = (language: 'fr' | 'en') => {
 
 type FilterType = string;
 
-export const TrafficPanelMobile = ({ isOpen, onClose, trafficInfo, language, theme = 'dark', lineLookup }: TrafficPanelMobileProps) => {
+export const TrafficPanelMobile = ({ isOpen, onClose, trafficInfo, language, theme = 'dark', lineLookup, homeCategory = null }: TrafficPanelMobileProps) => {
   const offline = useIsOffline();
   const text = getTrafficPanelText(language);
-  const [filter, setFilter] = useState<FilterType>('all');
+  const [pickedFilter, setFilter] = useState<FilterType | null>(null);
   const [subFilter, setSubFilter] = useState<string | null>(null);
   const filtersRef = useWheelScroll<HTMLDivElement>();
   const isLight = theme === 'light';
@@ -49,13 +50,15 @@ export const TrafficPanelMobile = ({ isOpen, onClose, trafficInfo, language, the
     [lineLookup],
   );
 
-  const filteredEntries = Array.from(trafficInfo.entries())
-    .filter(([line]) => matchesTrafficFilter(line, filter, subFilter, lineLookup))
-    .sort(([a], [b]) => compareTrafficLines(a, b, lineLookup));
-
   const presentCategories = new Set(Array.from(trafficInfo.keys()).map(categoryOf));
 
-  const filters = trafficFilters(presentCategories, language);
+  const filters = trafficFilters(presentCategories, language, homeCategory);
+  const filter = pickedFilter ?? (homeCategory && filters.some(entry => entry.key === homeCategory) ? homeCategory : 'all');
+
+  const filteredEntries = Array.from(trafficInfo.entries())
+    .filter(([line]) => matchesTrafficFilter(line, filter, subFilter, lineLookup))
+    .sort(([a], [b]) => compareTrafficLines(a, b, lineLookup, homeCategory));
+
   const subFilters = trafficSubFilters(filter, Array.from(trafficInfo.keys()), lineLookup, language);
 
   return (

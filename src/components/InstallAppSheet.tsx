@@ -217,7 +217,7 @@ export const InstallAppSheet = ({
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-[10040] flex flex-col bg-black text-white transition-opacity duration-300 ${
+      className={`fixed inset-0 z-[10040] gl-always-dark flex flex-col bg-black text-white transition-opacity duration-300 ${
         leaving ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >

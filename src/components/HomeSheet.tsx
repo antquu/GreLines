@@ -78,7 +78,7 @@ function SheetHeaderSwap({
 
 function SheetBackdrop({ onTap, snapIdx }: { onTap: () => void; snapIdx: number }) {
   const opacity = useSnapValue([0, 0, 0, 0, 0.5], 0);
-  const backgroundColor = useMotionTemplate`rgba(2, 6, 23, ${opacity})`;
+  const backgroundColor = useMotionTemplate`rgba(0, 0, 0, ${opacity})`;
 
   return (
     <Sheet.Backdrop

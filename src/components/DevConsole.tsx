@@ -474,6 +474,18 @@ const COMMANDS: ConsoleCommand[] = [
       ].filter(Boolean);
     },
   },
+  {
+    name: 'recap',
+    usage: '[demo|off]',
+    description: 'Turn on the 2026 recap button and show its notification (demo: sample data, off: hide it)',
+    complete: done => (done.length === 0 ? [{ value: 'demo' }, { value: 'off' }] : []),
+    run: args => {
+      const mode = (args[0] ?? '').toLowerCase();
+      if (mode && mode !== 'demo' && mode !== 'off') return `Invalid value "${args[0]}". Use demo or off.`;
+      emitDevCommand('recap', mode ? [mode] : []);
+      return mode === 'off' ? 'Recap hidden.' : undefined;
+    },
+  },
   { name: 'app.reload', description: 'Reload the app', run: () => { window.location.reload(); } },
 ];
 

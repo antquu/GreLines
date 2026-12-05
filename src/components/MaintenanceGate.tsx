@@ -82,7 +82,7 @@ function LockScreen({ incident, overlay }: { incident: StatusIncident | null; ov
 
   return (
     <main
-      className={`fixed inset-0 overflow-y-auto bg-[#0b0b0b] text-white md:bg-[#111111] ${overlay ? 'z-[10200]' : 'z-[20000]'}`}
+      className={`gl-always-dark fixed inset-0 overflow-y-auto bg-[#0b0b0b] text-white md:bg-[#111111] ${overlay ? 'z-[10200]' : 'z-[20000]'}`}
       style={{ height: '100dvh' }}
       role="alertdialog"
       aria-modal="true"

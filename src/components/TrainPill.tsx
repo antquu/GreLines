@@ -15,8 +15,8 @@ export function TrainPill({ number, kind, language }: { number: string; kind?: s
   const style = KIND_STYLES[kind ?? ''] ?? { label: kind || 'Train', background: '#475569' };
   return (
     <span
-      className="inline-flex flex-shrink-0 items-center rounded px-1.5 py-0.5 text-[0.625rem] font-bold leading-none tracking-[0.06em] text-white"
-      style={{ backgroundColor: style.background }}
+      className="inline-flex flex-shrink-0 items-center rounded px-1.5 py-0.5 text-[0.625rem] font-bold leading-none tracking-[0.06em]"
+      style={{ backgroundColor: style.background, color: '#ffffff' }}
       title={t(language).train.pillTitle(style.label, number)}
     >
       {number}

@@ -107,8 +107,8 @@ function OperatorLogo({ operator, small = false }: { operator: SharedOperator; s
   if (failed) {
     return (
       <span
-        className="inline-flex items-center rounded-xl px-3 py-1.5 text-[1.375rem] font-extrabold tracking-tight text-white"
-        style={{ backgroundColor: color }}
+        className="inline-flex items-center rounded-xl px-3 py-1.5 text-[1.375rem] font-extrabold tracking-tight"
+        style={{ backgroundColor: color, color: '#ffffff' }}
       >
         {label}
       </span>
@@ -260,8 +260,8 @@ function VehicleRow({
             href={bookingUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-white transition hover:brightness-110"
-            style={{ backgroundColor: OPERATOR_BRAND[vehicle.operator] }}
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:brightness-110"
+            style={{ backgroundColor: OPERATOR_BRAND[vehicle.operator], color: '#ffffff' }}
           >
             {text.unlock}
           </a>
@@ -555,8 +555,8 @@ function VehicleActions({
         href={bookingUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className={`flex items-center justify-center rounded-2xl px-4 py-3.5 text-[0.9375rem] font-bold text-white transition hover:brightness-110 ${frosted ? 'flex-1' : ''}`}
-        style={{ backgroundColor: OPERATOR_BRAND[vehicle.operator] }}
+        className={`flex items-center justify-center rounded-2xl px-4 py-3.5 text-[0.9375rem] font-bold transition hover:brightness-110 ${frosted ? 'flex-1' : ''}`}
+        style={{ backgroundColor: OPERATOR_BRAND[vehicle.operator], color: '#ffffff' }}
       >
         {text.unlock}
       </a>

@@ -7,6 +7,7 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import type { RouteLocation } from '../services/api';
 import type { SavedPlaceKind } from '../services/savedPlaces';
 import type { Stop } from '../types';
+import { foldSearchText } from '../utils/stopCatalog';
 import { tx } from '../i18n';
 
 interface SavedPlaceSheetProps {
@@ -69,10 +70,10 @@ function SavedPlaceSearch({ kind, stops, language, theme = 'dark', isOpen, onClo
   const addresses = query.trim().length < 3 ? [] : results;
 
   const stopMatches = useMemo(() => {
-    const trimmed = query.trim().toLowerCase();
-    if (trimmed.length < 2) return [];
+    const folded = foldSearchText(query);
+    if (folded.length < 2) return [];
     return stops
-      .filter(stop => stop.name.toLowerCase().includes(trimmed))
+      .filter(stop => foldSearchText(stop.name).includes(folded))
       .slice(0, 5)
       .map((stop): RouteLocation => ({
         id: stop.id,

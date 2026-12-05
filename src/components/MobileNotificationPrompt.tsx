@@ -34,7 +34,7 @@ export function MobileNotificationPrompt({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[1450] overflow-hidden bg-black text-white"
+      className="fixed inset-0 z-[1450] gl-always-dark overflow-hidden bg-black text-white"
       role="dialog"
       aria-modal="true"
       aria-label={tx(isFr).mobileNotificationPrompt.enableNotifications}

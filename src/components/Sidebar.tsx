@@ -208,7 +208,8 @@ const ExportModal = ({ isOpen, onClose, exportUrl, position, language }: { isOpe
             backgroundColor: copied ? '#10b981' : '#2563eb',
           }}
           transition={{ duration: 0.2 }}
-          className="px-3 py-1.5 text-white rounded-xl text-xs font-semibold flex-shrink-0 flex items-center gap-1.5 min-w-[68px] justify-center"
+          style={{ color: '#ffffff' }}
+          className="px-3 py-1.5 rounded-xl text-xs font-semibold flex-shrink-0 flex items-center gap-1.5 min-w-[68px] justify-center"
         >
           {copied ? (
             <>

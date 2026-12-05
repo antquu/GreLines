@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { CITY_SITE } from '../site';
 import { appLanguage } from '../utils/appLanguage';
 import { tx } from '../i18n';
@@ -6,15 +6,34 @@ import { tx } from '../i18n';
 const MOBILE_SPLASH_MS = 300;
 const MOBILE_FADE_MS = 200;
 const SPINNER_FADE_MS = 200;
+const SHOWCASE_KEY = 'greLines_christmasLaunch';
+const SHOWCASE_WAIT_MS = 2500;
+const SHOWCASE_MS = 2600;
+const SHORT_SHOWCASE_MS = 2000;
+
+const LaunchFestive = lazy(() => import('../christmas/LaunchFestive'));
+
+function seenToday(): boolean {
+  try {
+    return window.localStorage.getItem(SHOWCASE_KEY) === new Date().toDateString();
+  } catch {
+    return true;
+  }
+}
+
+function markSeenToday(): void {
+  try {
+    window.localStorage.setItem(SHOWCASE_KEY, new Date().toDateString());
+  } catch {
+  }
+}
 
 function MapLoadingSpinner({ visible, light }: { visible: boolean; light: boolean }) {
   const [mounted, setMounted] = useState(visible);
+  if (visible && !mounted) setMounted(true);
 
   useEffect(() => {
-    if (visible) {
-      setMounted(true);
-      return;
-    }
+    if (visible) return;
     const timer = window.setTimeout(() => setMounted(false), SPINNER_FADE_MS);
     return () => window.clearTimeout(timer);
   }, [visible]);
@@ -63,13 +82,32 @@ export function LaunchScreen({
   done,
   theme,
   isMobile,
+  christmas = false,
+  christmasAnimated = false,
 }: {
   done: boolean;
   theme: 'light' | 'dark';
   isMobile: boolean;
+  christmas?: boolean;
+  christmasAnimated?: boolean;
 }) {
   const [splashElapsed, setSplashElapsed] = useState(false);
   const [removed, setRemoved] = useState(false);
+  const logoRef = useRef<HTMLImageElement>(null);
+  const [held, setHeld] = useState(() => christmas && christmasAnimated);
+  const [firstOfDay] = useState(() => !seenToday());
+  const [ringReady, setRingReady] = useState(false);
+
+  useEffect(() => {
+    if (ringReady && held) markSeenToday();
+  }, [ringReady, held]);
+
+  useEffect(() => {
+    if (!held) return;
+    const showcase = firstOfDay ? SHOWCASE_MS : SHORT_SHOWCASE_MS;
+    const timer = window.setTimeout(() => setHeld(false), ringReady ? showcase : SHOWCASE_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [held, ringReady, firstOfDay]);
 
   useEffect(() => {
     if (!isMobile) return;
@@ -77,7 +115,7 @@ export function LaunchScreen({
     return () => window.clearTimeout(timer);
   }, [isMobile]);
 
-  const leaving = isMobile ? splashElapsed || done : done;
+  const leaving = (isMobile ? splashElapsed || done : done) && !held;
   const fadeMs = isMobile ? MOBILE_FADE_MS : 0;
 
   useEffect(() => {
@@ -106,12 +144,18 @@ export function LaunchScreen({
         aria-hidden={leaving}
       >
         <img
+          ref={logoRef}
           src={light ? '/assets/GreLinesLOGO_dark.png' : '/assets/GreLinesLOGO.png'}
           alt="GreLines"
           className={`${isMobile ? 'w-64' : 'w-80'} h-auto animate-pulse-opacity`}
           style={{ transform: 'translateY(-2.5%)' }}
           draggable={false}
         />
+        {christmas && (
+          <Suspense fallback={null}>
+            <LaunchFestive logoRef={logoRef} light={light} animated={christmasAnimated} onReady={() => setRingReady(true)} />
+          </Suspense>
+        )}
         {CITY_SITE?.logo && (
           <img
             src={light ? CITY_SITE.logo.light : CITY_SITE.logo.dark}

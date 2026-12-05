@@ -1,4 +1,5 @@
 import type { RouteLocation } from './api';
+import { recordJourneyChoice } from '../recap/recapStore';
 
 const STORAGE_KEY = 'greLines_journeyHistory_v1';
 
@@ -64,6 +65,7 @@ export function recordJourney(
   options: { lines?: string[]; duration?: string } = {},
 ): void {
   if (!from || !to) return;
+  recordJourneyChoice(from.label, to.label, options.lines ?? []);
   const key = historyKey(from, to);
   const all = read();
   const existing = all.findIndex(entry => entry.id === key);

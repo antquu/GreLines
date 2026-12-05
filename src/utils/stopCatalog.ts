@@ -12,11 +12,20 @@ export interface StopSearchEntry {
   id: string;
 }
 
+export function foldSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
 export function buildStopSearchIndex(stops: Stop[]): StopSearchEntry[] {
   return stops.map(stop => ({
     stop,
-    name: stop.name.toLowerCase(),
-    city: stop.city?.toLowerCase() ?? '',
+    name: foldSearchText(stop.name),
+    city: foldSearchText(stop.city ?? ''),
     id: stop.id.toLowerCase(),
   }));
 }
@@ -27,13 +36,14 @@ export function matchStops(
   distanceKm: (lat: number, lon: number) => number,
   limit: number,
 ): Stop[] {
-  const q = query.trim().toLowerCase();
+  const q = foldSearchText(query);
+  const rawId = query.trim().toLowerCase();
   if (!q) return [];
   const hits: Array<{ stop: Stop; tier: number; km: number }> = [];
   for (const entry of index) {
     const tier = entry.name === q ? 0
       : entry.name.startsWith(q) ? 1
-        : entry.name.includes(q) || entry.city.includes(q) || entry.id.includes(q) ? 2
+        : entry.name.includes(q) || entry.city.includes(q) || entry.id.includes(rawId) ? 2
           : -1;
     if (tier >= 0) hits.push({ stop: entry.stop, tier, km: distanceKm(entry.stop.lat, entry.stop.lon) });
   }

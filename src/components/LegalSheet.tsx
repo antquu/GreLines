@@ -274,7 +274,7 @@ export function LegalSheet({ isOpen, onClose, language, theme = 'dark', isMobile
       {isOpen && (
         <motion.div
           key="legal"
-          className="fixed inset-0 z-[10001] flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[10300] flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0, transition: { duration: 0.4, ease: 'easeOut' } }}

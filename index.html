@@ -4,22 +4,6 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/flavicon.png" sizes="192x192" />
     <link rel="apple-touch-icon" href="/flavicon.png" />
-    <!-- Pas d'agrandissement : un double-tap malencontreux sur la liste des
-         itinéraires zoomait la page entière, et l'on se retrouvait à la faire
-         glisser dans tous les sens sans comprendre d'où venait ce cadrage. Les
-         champs sont déjà à 16 px, taille en dessous de laquelle iOS zoome de
-         lui-même à la saisie ; il ne restait que le geste. La carte, elle, gère
-         son propre pincement : c'est MapLibre qui l'écoute, pas le navigateur. -->
-    <!-- `viewport-fit=cover` : la page va jusqu'aux bords de l'écran, encoche
-         comprise. Sans lui, une application installée sur un téléphone à
-         encoche est mise en boîte — le système remplit les zones sûres d'une
-         bande unie, et `env(safe-area-inset-*)` vaut zéro partout. Les seize
-         écrans qui réservent déjà cette marge en haut, et la feuille qui la
-         mesure en bas, travaillaient donc dans le vide.
-
-         Avec lui, la carte passe sous l'encoche — ce qu'on veut d'une carte —
-         et ce sont ces marges-là qui gardent les titres et les boutons à
-         l'écart. -->
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
@@ -37,18 +21,6 @@
     <meta name="apple-mobile-web-app-title" content="GreLines" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <!-- La barre d'état par-dessus la carte, et non à côté.
-
-         Sans ce réglage, iOS réserve la hauteur de l'encoche à la barre d'état
-         et la peint en noir : c'est la bande qu'on voyait au-dessus de la
-         carte, avec l'heure et la batterie posées dessus. « black-translucent »
-         la rend transparente et laisse la page passer dessous — la carte
-         remonte jusqu'au bord de l'écran, l'heure et les icônes se détachent
-         par-dessus en blanc.
-
-         Les écrans qui ont du texte en haut gardent leur marge :
-         `env(safe-area-inset-top)`, qui devient enfin non nulle, les tient à
-         l'écart de l'encoche. -->
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
     <meta
@@ -56,7 +28,6 @@
       content="Grenoble, transports en commun Grenoble, horaires bus Grenoble, tram Grenoble, temps réel, Tag, M réso, SMMAG, Mobilités M, TER Grenoble, itinéraire Grenoble, prochains passages, info trafic, Chrono, Proximo, Flexo, Citiz, Voi"
     />
 
-    <!-- Open Graph -->
     <meta property="og:site_name" content="GreLines" />
     <meta property="og:locale" content="fr_FR" />
     <meta property="og:type" content="website" />
@@ -69,7 +40,6 @@
     <meta property="og:image" content="https://www.grelines.fr/assets/GreLinesLOGO.png" />
     <meta property="og:image:alt" content="GreLines" />
 
-    <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Horaires en temps réel des transports de Grenoble / GreLines" />
     <meta
@@ -109,9 +79,6 @@
       </p>
     </noscript>
 
-    <!-- Schema.org enrichi avec Wikidata -->
-    <!-- La page d'info trafic est noire : la peindre avant le chargement du
-         script évite un éclair blanc. -->
     <script>
       if (/^\/(?:trafic|traffic)\/?$/.test(location.pathname)) document.documentElement.style.background = '#0b0b0b';
     </script>

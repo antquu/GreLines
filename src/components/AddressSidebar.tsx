@@ -92,9 +92,11 @@ const WalkCard = ({
       transition={{ delay, duration: 0.22, ease: 'easeOut' }}
       onClick={onClick}
       className={`w-full rounded-[22px] px-5 py-4 text-left transition active:scale-[0.99] ${
-        isFirst ? 'ring-2 ring-blue-500' : isLight ? 'ring-1 ring-slate-200 hover:ring-slate-300' : 'ring-1 ring-white/10 hover:ring-white/20'
+        isFirst
+          ? isLight ? 'ring-2 ring-slate-900' : 'ring-2 ring-white/80'
+          : isLight ? 'ring-1 ring-slate-200 hover:ring-slate-300' : 'ring-1 ring-white/10 hover:ring-white/20'
       }`}
-      style={{ backgroundColor: isLight ? '#ffffff' : '#000000' }}
+      style={{ backgroundColor: isLight ? '#ffffff' : 'var(--color-slate-950)' }}
     >
       <div className="flex items-start gap-3">
         <h3
@@ -123,7 +125,7 @@ const WalkCard = ({
       </div>
 
       <p className="mt-1 truncate text-[0.875rem] leading-snug" style={{ color: muted }}>
-        {isFirst && <span className={`font-semibold ${isLight ? 'text-blue-600' : 'text-blue-400'}`}>{text.closest} · </span>}
+        {isFirst && <span className="font-semibold" style={{ color: isLight ? '#0f172a' : '#ffffff' }}>{text.closest} · </span>}
         {formatDistance(meters, language)}
         {stop.city ? ` · ${stop.city}` : ''}
       </p>
@@ -166,7 +168,7 @@ export const AddressSidebar = ({
   const text = getText(language);
   const isLight = theme === 'light';
   const ink = isLight ? '#0f172a' : '#ffffff';
-  const muted = isLight ? '#64748b' : '#94a3b8';
+  const muted = isLight ? '#64748b' : 'var(--color-slate-400)';
   const accessibleStops = useAccessibleStops();
 
   const nearbyStops = useMemo(() => {
@@ -205,7 +207,7 @@ export const AddressSidebar = ({
           className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full border transition"
           style={isLight
             ? { backgroundColor: '#f1f5f9', borderColor: '#e2e8f0', color: '#0f172a' }
-            : { backgroundColor: '#1e293b', borderColor: '#334155', color: '#ffffff' }}
+            : { backgroundColor: 'var(--color-slate-800)', borderColor: 'var(--color-slate-700)', color: '#ffffff' }}
         >
           <XMarkIcon className="h-4 w-4" />
         </button>
@@ -215,7 +217,7 @@ export const AddressSidebar = ({
         className="mt-5 flex items-center justify-between gap-3 rounded-2xl border px-4 py-3"
         style={isLight
           ? { backgroundColor: '#ffffff', borderColor: '#e2e8f0' }
-          : { backgroundColor: '#0f172a', borderColor: '#1e293b' }}
+          : { backgroundColor: 'var(--color-slate-950)', borderColor: 'var(--color-slate-800)' }}
       >
         <div className="min-w-0 flex-1">
           <p className="truncate text-[1.0625rem] font-semibold" style={{ color: ink }}>{address.name}</p>
@@ -228,8 +230,8 @@ export const AddressSidebar = ({
         <button
           type="button"
           onClick={onOpenItinerary}
-          className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-4 py-3.5 text-sm font-bold transition hover:bg-blue-500 active:bg-blue-700"
-          style={{ color: '#ffffff' }}
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3.5 text-sm font-bold transition hover:opacity-90 active:scale-[0.99]"
+          style={isLight ? { backgroundColor: '#000000', color: '#ffffff' } : { backgroundColor: '#ffffff', color: '#000000' }}
         >
           <PaperAirplaneIcon className="h-4 w-4" />
           {text.goThere}
@@ -273,7 +275,7 @@ export const AddressSidebar = ({
         exit={{ x: -420, opacity: 0 }}
         transition={{ duration: 0.3, ease: 'easeOut' }}
         className="fixed left-0 top-0 z-60 h-screen w-96 overflow-y-auto border-r shadow-2xl"
-        style={isLight ? { backgroundColor: '#f8fafc', borderColor: '#e2e8f0' } : { backgroundColor: '#0f172a', borderColor: '#1e293b' }}
+        style={isLight ? { backgroundColor: '#f8fafc', borderColor: '#e2e8f0' } : { backgroundColor: 'var(--color-slate-900)', borderColor: 'var(--color-slate-800)' }}
       >
         <div className="p-6 pb-12">{body}</div>
       </motion.div>
