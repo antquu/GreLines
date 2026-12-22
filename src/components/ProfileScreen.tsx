@@ -1,6 +1,6 @@
 import { OfflinePanel } from './OfflinePanel';
 import { useIsOffline } from '../hooks/useIsOffline';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { MinimalScreen } from './MinimalScreen';
 import { OuraCardFace } from './OuraCardFace';
@@ -9,6 +9,7 @@ import { AVATARS, type Account } from '../services/account';
 import { tx } from '../i18n';
 
 const PROFILE_ORBIT_MS = 110000;
+const PROFILE_CLOSE_MS = 350;
 const PROFILE_ORBIT_SIZE = 28;
 const PROFILE_ORBIT_RADIUS = 72;
 
@@ -67,6 +68,18 @@ export function ProfileScreen({
     if (!isOpen || !account) return;
   }, [isOpen, account?.cardCode]);
 
+  // the screen stays mounted off to the side, where the orbit would keep animating
+  const [orbiting, setOrbiting] = useState(isOpen);
+  if (isOpen && !orbiting) setOrbiting(true);
+  useEffect(() => {
+    if (isOpen) return;
+    const timer = window.setTimeout(() => setOrbiting(false), PROFILE_CLOSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [isOpen]);
+  const orbitTransition = orbiting
+    ? { duration: PROFILE_ORBIT_MS / 1000, repeat: Infinity, ease: 'linear' as const }
+    : { duration: 0 };
+
   const stats = [
     {
       emoji: '🤝',
@@ -100,8 +113,8 @@ export function ProfileScreen({
            <div className="relative flex h-44 w-44 items-center justify-center">
              <motion.div
                className="absolute inset-0"
-               animate={{ rotate: 360 }}
-               transition={{ duration: PROFILE_ORBIT_MS / 1000, repeat: Infinity, ease: 'linear' }}
+               animate={{ rotate: orbiting ? 360 : 0 }}
+               transition={orbitTransition}
                aria-hidden="true"
              >
                <AnimatePresence>
@@ -121,8 +134,8 @@ export function ProfileScreen({
                      transition={{ duration: 0.45, ease: 'easeOut' }}
                    >
                      <motion.span
-                       animate={{ rotate: -360 }}
-                       transition={{ duration: PROFILE_ORBIT_MS / 1000, repeat: Infinity, ease: 'linear' }}
+                       animate={{ rotate: orbiting ? -360 : 0 }}
+                       transition={orbitTransition}
                      >
                        {face.emoji}
                      </motion.span>

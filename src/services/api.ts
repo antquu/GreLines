@@ -742,6 +742,22 @@ function persistStopLinesCache(): void {
   }
 }
 
+let persistStopLinesTimer: ReturnType<typeof setTimeout> | null = null;
+
+function flushStopLinesCache(): void {
+  if (persistStopLinesTimer === null) return;
+  clearTimeout(persistStopLinesTimer);
+  persistStopLinesTimer = null;
+  persistStopLinesCache();
+}
+
+// the whole cache is written each time, and panning the map loads dozens of stops
+function schedulePersistStopLinesCache(): void {
+  if (persistStopLinesTimer === null) persistStopLinesTimer = setTimeout(flushStopLinesCache, 1000);
+}
+
+if (typeof window !== 'undefined') window.addEventListener('pagehide', flushStopLinesCache);
+
 function getStopLinesCacheEntry(stopId: string): StopLinesCacheEntry | null {
   hydrateStopLinesCache();
   return stopLinesCache.get(stopId) ?? null;
@@ -755,7 +771,7 @@ export function getCachedStopLines(stopId: string): Line[] | null {
 function setStopLinesCache(stopId: string, data: Line[]): void {
   hydrateStopLinesCache();
   stopLinesCache.set(stopId, { data, timestamp: Date.now() });
-  persistStopLinesCache();
+  schedulePersistStopLinesCache();
 }
 
 function stopLineSignature(line: Line): string {

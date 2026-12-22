@@ -76,6 +76,18 @@ function SheetHeaderSwap({
   );
 }
 
+// Sur un appareil lent, la feuille s'anime avant que sa hauteur soit mesurée : la bibliothèque
+// l'ouvre alors en grand et l'y laisse. On la replace dès que la hauteur est connue.
+function SnapOnceMeasured({ onMeasured }: { onMeasured: () => void }) {
+  const measured = Sheet.useContext().height > 0;
+  const onMeasuredRef = useRef(onMeasured);
+  useEffect(() => { onMeasuredRef.current = onMeasured; });
+  useEffect(() => {
+    if (measured) onMeasuredRef.current();
+  }, [measured]);
+  return null;
+}
+
 function SheetBackdrop({ onTap, snapIdx }: { onTap: () => void; snapIdx: number }) {
   const opacity = useSnapValue([0, 0, 0, 0, 0.5], 0);
   const backgroundColor = useMotionTemplate`rgba(0, 0, 0, ${opacity})`;
@@ -379,6 +391,8 @@ export const HomeSheet = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openToMidSignal]);
 
+  const snapToCurrent = () => sheetRef.current?.snapTo(locked ? 1 : Math.max(1, snapIdxRef.current));
+
   return (
     <Sheet
       ref={sheetRef}
@@ -387,7 +401,7 @@ export const HomeSheet = ({
       onClose={onClose}
       snapPoints={homeSnapPoints(mapSheetSnapPoints({ bottomInset: safeBottom, noHandle: locked, compact: navCompact }))}
       initialSnap={1}
-      onOpenEnd={() => sheetRef.current?.snapTo(locked ? 1 : Math.max(1, snapIdxRef.current))}
+      onOpenEnd={snapToCurrent}
       disableDrag={locked || searchOpen}
       disableDismiss
       onSnap={handleSnapChange}
@@ -471,6 +485,7 @@ export const HomeSheet = ({
         </MapSheetBody>
         </SmoothSheetContent>
       </MapSheetShell>
+      <SnapOnceMeasured onMeasured={snapToCurrent} />
       <SheetBackdrop onTap={collapseToMini} snapIdx={snapIdx} />
 
     </Sheet>
@@ -488,8 +503,10 @@ function ProgressWatcher({
     let rafId = 0;
     let lastProgress = -1;
     let lastHome = -1;
+    let quietFrames = 0;
 
     const tick = () => {
+      rafId = 0;
       const containers = document.getElementsByClassName('react-modal-sheet-container');
       if (containers.length > 0) {
         const vh = window.innerHeight;
@@ -513,11 +530,49 @@ function ProgressWatcher({
           onHomeProgressRef.current?.(homeProgress);
         }
       }
-      rafId = requestAnimationFrame(tick);
+      quietFrames += 1;
+      if (quietFrames < 3) rafId = requestAnimationFrame(tick);
     };
 
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    // measuring forces a layout, so only do it while a sheet is changing
+    const wake = () => {
+      quietFrames = 0;
+      if (!rafId) rafId = requestAnimationFrame(tick);
+    };
+    const sizes = new ResizeObserver(wake);
+    const styles = new MutationObserver(wake);
+    const watched = new Set<Element>();
+    const watchSheets = () => {
+      const containers = new Set<Element>(document.getElementsByClassName('react-modal-sheet-container'));
+      let changed = false;
+      for (const container of containers) if (!watched.has(container)) changed = true;
+      for (const container of watched) if (!containers.has(container)) changed = true;
+      if (!changed) return;
+      sizes.disconnect();
+      styles.disconnect();
+      watched.clear();
+      for (const container of containers) {
+        watched.add(container);
+        sizes.observe(container);
+        styles.observe(container, { attributes: true, attributeFilter: ['style', 'class'] });
+        if (container.parentElement) styles.observe(container.parentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+      }
+      wake();
+    };
+    // sheets are portaled straight into the body
+    const mounts = new MutationObserver(watchSheets);
+    mounts.observe(document.body, { childList: true });
+    watchSheets();
+    window.addEventListener('resize', wake);
+    wake();
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      mounts.disconnect();
+      styles.disconnect();
+      sizes.disconnect();
+      window.removeEventListener('resize', wake);
+    };
   }, [onSheetProgressRef, onHomeProgressRef]);
 
   return null;

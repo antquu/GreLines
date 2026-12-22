@@ -22,6 +22,8 @@ const SHRINK_SECONDS = 0.2;
 const APPEAR_ZOOM = 0.5;
 const SHADOW_Z = -5500;
 const OUTLINE_PX = 2.2;
+const MODEL_RADIUS = Math.SQRT1_2 * 1.03;
+const IDLE_BURST_MS = 250;
 
 type Pick = { kind: PropKind; px: number; dx?: number; dy?: number };
 
@@ -42,7 +44,7 @@ const GIFTS: PropKind[] = ['presentA', 'presentRound', 'presentB', 'presentLong'
 const OUTLINE_VERTEX = `
 varying vec2 vUv;
 void main() {
-  vUv = uv;
+  vUv = position.xy * 0.5 + 0.5;
   gl_Position = vec4(position.xy, 0.0, 1.0);
 }
 `;
@@ -85,6 +87,30 @@ type Item = {
   appear: number;
   fixed: boolean;
 };
+
+type Rect = [left: number, top: number, right: number, bottom: number];
+
+// overlapping rectangles are joined so no pixel gets outlined twice
+function joinRects(rects: Rect[]): Rect[] {
+  const joined: Rect[] = [];
+  for (const rect of rects) {
+    let current = rect;
+    for (let index = 0; index < joined.length; index += 1) {
+      const other = joined[index];
+      if (current[0] >= other[2] || other[0] >= current[2] || current[1] >= other[3] || other[1] >= current[3]) continue;
+      current = [
+        Math.min(current[0], other[0]),
+        Math.min(current[1], other[1]),
+        Math.max(current[2], other[2]),
+        Math.max(current[3], other[3]),
+      ];
+      joined.splice(index, 1);
+      index = -1;
+    }
+    joined.push(current);
+  }
+  return joined;
+}
 
 function hash(a: number, b: number, c: number): number {
   let value = Math.imul(a + 0x9e37, 0x85ebca6b) ^ Math.imul(b, 0xc2b2ae35) ^ Math.imul(c + 0x27d4, 0x27d4eb2f);
@@ -138,8 +164,11 @@ export class MapChristmasScene {
   private readonly maskTarget: THREE.WebGLRenderTarget | null;
   private readonly outlineScene = new THREE.Scene();
   private readonly outlineMaterial: THREE.ShaderMaterial | null;
+  private readonly outlineGeometry = new THREE.BufferGeometry();
   private readonly pixelRatio: number;
   private frame = 0;
+  private idleTimer = 0;
+  private lastIdle = -Infinity;
   private lastFrame = 0;
   private elapsed = 0;
   private stopped = false;
@@ -157,6 +186,7 @@ export class MapChristmasScene {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.autoClear = false;
+    this.scene.matrixWorldAutoUpdate = false;
     const canvas = this.renderer.domElement;
     canvas.setAttribute('aria-hidden', 'true');
     Object.assign(canvas.style, { position: 'absolute', left: '0', top: '0', pointerEvents: 'none', transition: 'opacity 300ms' });
@@ -190,9 +220,9 @@ export class MapChristmasScene {
           uColor: { value: new THREE.Color(0xffffff) },
         },
       });
-      const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.outlineMaterial);
-      quad.frustumCulled = false;
-      this.outlineScene.add(quad);
+      const patches = new THREE.Mesh(this.outlineGeometry, this.outlineMaterial);
+      patches.frustumCulled = false;
+      this.outlineScene.add(patches);
     }
 
     this.snow = animated ? new SnowFall(map, dark, lowEnd) : null;
@@ -204,13 +234,14 @@ export class MapChristmasScene {
     this.map.on('idle', this.onIdle);
     this.map.on('resize', this.resize);
     this.resize();
-    this.onIdle();
+    this.populate();
     this.loop();
   }
 
   stop() {
     this.stopped = true;
     window.cancelAnimationFrame(this.frame);
+    window.clearTimeout(this.idleTimer);
     this.map.off('render', this.onMapRender);
     this.map.off('idle', this.onIdle);
     this.map.off('resize', this.resize);
@@ -221,6 +252,7 @@ export class MapChristmasScene {
     this.maskMaterial.dispose();
     this.maskTarget?.dispose();
     this.outlineMaterial?.dispose();
+    this.outlineGeometry.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
@@ -243,8 +275,18 @@ export class MapChristmasScene {
     }
   };
 
+  // dragging a sheet makes the map go idle on every frame: wait for the last one
   private onIdle = () => {
-    if (this.stopped) return;
+    const now = performance.now();
+    const burst = now - this.lastIdle < IDLE_BURST_MS;
+    this.lastIdle = now;
+    window.clearTimeout(this.idleTimer);
+    if (burst) this.idleTimer = window.setTimeout(this.populate, IDLE_BURST_MS);
+    else this.populate();
+  };
+
+  private populate = () => {
+    if (this.stopped || this.map.isMoving()) return;
     const zoom = this.map.getZoom();
     if (zoom < SCENE_MIN_ZOOM) {
       this.dropAll();
@@ -584,8 +626,53 @@ export class MapChristmasScene {
     this.render(visible > 0);
   }
 
+  // the outline shader reads 32 texels per pixel, so it only runs around the props
+  private placeOutline() {
+    const ratio = this.pixelRatio;
+    const pixelWidth = Math.max(1, Math.floor(this.width * ratio));
+    const pixelHeight = Math.max(1, Math.floor(this.height * ratio));
+    const margin = OUTLINE_PX + 1.5;
+    const rects: Rect[] = [];
+    for (const items of this.items.values()) {
+      for (const item of items) {
+        if (!item.holder.visible) continue;
+        const { position, scale } = item.holder;
+        const radius = item.footprint * MODEL_RADIUS;
+        const depth = radius * Math.sin(TILT);
+        const left = Math.max(0, Math.floor((position.x - radius * scale.x - margin) * ratio));
+        const right = Math.min(pixelWidth, Math.ceil((position.x + radius * scale.x + margin) * ratio));
+        const top = Math.max(0, Math.floor((-position.y - (item.height * Math.cos(TILT) + depth) * scale.y - margin) * ratio));
+        const bottom = Math.min(pixelHeight, Math.ceil((-position.y + depth * scale.y + margin) * ratio));
+        if (left < right && top < bottom) rects.push([left, top, right, bottom]);
+      }
+    }
+    const joined = joinRects(rects);
+    let attribute = this.outlineGeometry.getAttribute('position') as THREE.BufferAttribute | undefined;
+    if (!attribute || attribute.count < joined.length * 6) {
+      this.outlineGeometry.dispose();
+      attribute = new THREE.BufferAttribute(new Float32Array(Math.max(16, joined.length * 2) * 18), 3);
+      attribute.setUsage(THREE.DynamicDrawUsage);
+      this.outlineGeometry.setAttribute('position', attribute);
+    }
+    let vertex = 0;
+    for (const [left, top, right, bottom] of joined) {
+      const x0 = (left / pixelWidth) * 2 - 1;
+      const x1 = (right / pixelWidth) * 2 - 1;
+      const y0 = 1 - (bottom / pixelHeight) * 2;
+      const y1 = 1 - (top / pixelHeight) * 2;
+      for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]]) {
+        attribute.setXYZ(vertex, x, y, 0);
+        vertex += 1;
+      }
+    }
+    attribute.needsUpdate = true;
+    this.outlineGeometry.setDrawRange(0, vertex);
+  }
+
   private render(outline: boolean) {
     const renderer = this.renderer;
+    // once per frame, not once per pass
+    this.scene.updateMatrixWorld();
     if (outline && this.maskTarget && this.outlineMaterial) {
       const shadows: THREE.Mesh[] = [];
       for (const items of this.items.values()) for (const item of items) if (item.shadow.visible) shadows.push(item.shadow);
@@ -601,6 +688,7 @@ export class MapChristmasScene {
       renderer.setRenderTarget(null);
       renderer.clear();
       renderer.render(this.scene, this.camera);
+      this.placeOutline();
       renderer.render(this.outlineScene, this.camera);
       return;
     }

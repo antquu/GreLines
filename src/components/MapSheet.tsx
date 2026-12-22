@@ -137,6 +137,9 @@ export function MapSheetShell({
     perSnap([collapsedPadding, collapsedPadding, SHEET_PADDING, 0], compact, undefined, peek),
     collapsedPadding,
   );
+  // written straight on the container: a custom property would restyle everything inside it
+  const width = useMotionTemplate`calc(100% - ${paddingHorizontal} * 2px)`;
+  const margin = useMotionTemplate`0 calc(${paddingHorizontal} * 1px)`;
   const paddingBottom = useSnapValue(
     perSnap(
       [
@@ -193,9 +196,8 @@ export function MapSheetShell({
       onPointerUpCapture={onPointerEnd}
       onPointerCancelCapture={onPointerEnd}
       style={{
-        ['--gl-sheet-padding' as string]: paddingHorizontal,
-        width: 'calc(100% - var(--gl-sheet-padding) * 2px)',
-        margin: '0 calc(var(--gl-sheet-padding) * 1px)',
+        width,
+        margin,
         borderTopLeftRadius: `${SHEET_RADIUS}px`,
         borderTopRightRadius: `${SHEET_RADIUS}px`,
         borderWidth: '1px',

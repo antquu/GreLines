@@ -1,8 +1,9 @@
 import { defineConfig, loadEnv } from 'vite'
-import type { Plugin } from 'vite'
+import type { Connect, Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { copyFileSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 
 
@@ -48,39 +49,48 @@ function siteHtml(): Plugin {
   };
 }
 
+type ServerlessModule = { default: (...args: Parameters<Connect.SimpleHandleFunction>) => unknown };
+
 function serverlessFunctions(): Plugin {
+  const install = (middlewares: Connect.Server, mode: string, load: (file: string) => Promise<unknown>) => {
+    const serve = (route: string, file: string, keys: string[]) => {
+      middlewares.use(route, async (req, res) => {
+        try {
+          for (const key of keys) delete process.env[key];
+          const env = loadEnv(mode, process.cwd(), '');
+          for (const key of keys) {
+            if (env[key]) process.env[key] = env[key];
+          }
+
+          const module = await load(file) as ServerlessModule;
+          await module.default(req, res);
+        } catch (error) {
+          res.statusCode = 500;
+          res.setHeader('content-type', 'application/json');
+          res.end(JSON.stringify({ error: 'Fonction en échec', detail: String(error) }));
+        }
+      });
+    };
+
+    serve('/api/tcl', '/api/tcl.js', ['GRANDLYON_USERNAME', 'GRANDLYON_PASSWORD']);
+    serve('/api/uber', '/api/uber.js', ['UBER_API_TOKEN', 'UBER_AUTH_SCHEME']);
+    serve('/api/stan', '/api/stan.js', []);
+    serve('/api/bustracker', '/api/bustracker.js', []);
+    serve('/api/gtfsrt', '/api/gtfsrt.js', []);
+    serve('/api/where', '/api/where.js', []);
+    serve('/api/pdf', '/api/pdf.js', []);
+    serve('/api/sncf', '/api/sncf.js', ['SNCF_API_KEY']);
+    serve('/api/oura-card', '/api/oura-card.js', ['SUPABASE_URL', 'VITE_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']);
+  };
+
   return {
     name: 'grelines-serverless-dev',
     configureServer(server) {
-      const mode = server.config.mode;
-
-      const serve = (route: string, file: string, keys: string[]) => {
-        server.middlewares.use(route, async (req, res) => {
-          try {
-            for (const key of keys) delete process.env[key];
-            const env = loadEnv(mode, process.cwd(), '');
-            for (const key of keys) {
-              if (env[key]) process.env[key] = env[key];
-            }
-
-            const module = await server.ssrLoadModule(file);
-            await module.default(req, res);
-          } catch (error) {
-            res.statusCode = 500;
-            res.setHeader('content-type', 'application/json');
-            res.end(JSON.stringify({ error: 'Fonction en échec', detail: String(error) }));
-          }
-        });
-      };
-
-      serve('/api/tcl', '/api/tcl.js', ['GRANDLYON_USERNAME', 'GRANDLYON_PASSWORD']);
-      serve('/api/uber', '/api/uber.js', ['UBER_API_TOKEN', 'UBER_AUTH_SCHEME']);
-      serve('/api/stan', '/api/stan.js', []);
-      serve('/api/gtfsrt', '/api/gtfsrt.js', []);
-      serve('/api/where', '/api/where.js', []);
-      serve('/api/pdf', '/api/pdf.js', []);
-      serve('/api/sncf', '/api/sncf.js', ['SNCF_API_KEY']);
-      serve('/api/oura-card', '/api/oura-card.js', ['SUPABASE_URL', 'VITE_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']);
+      install(server.middlewares, server.config.mode, file => server.ssrLoadModule(file));
+    },
+    // vite preview: the production build, with the same functions
+    configurePreviewServer(server) {
+      install(server.middlewares, server.config.mode, file => import(pathToFileURL(resolve(`.${file}`)).href));
     },
   };
 }

@@ -280,6 +280,7 @@ function NetworkTiles({
 
 const GRENOBLE_DATA_SOURCES: Array<{ what: keyof Messages['settingsPanel']['sources']; who: string }> = [
   { what: 'grenobleIsere', who: 'Mobilités M (API MTAG)' },
+  { what: 'liveVehicles', who: 'Bus Tracker (bus-tracker.fr), Kevin Biojout, GPL-3.0' },
   { what: 'lyon', who: 'TCL · SYTRAL Mobilités, data.grandlyon.com' },
   {
     what: 'otherCities',

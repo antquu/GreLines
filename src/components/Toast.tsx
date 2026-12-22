@@ -6,6 +6,7 @@ const DEFAULT_DURATION_MS = 4000;
 export interface ToastMessage {
   id: string;
   text: string;
+  badge?: React.ReactNode;
   detail?: string;
   icon?: React.ReactNode;
 }
@@ -59,7 +60,10 @@ export function Toast({
           >
             {message.icon && <span className="flex-shrink-0" style={{ color: ink }}>{message.icon}</span>}
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[0.9375rem] font-semibold leading-tight" style={{ color: ink }}>{message.text}</span>
+              <span className="flex items-center gap-2">
+                <span className="truncate text-[0.9375rem] font-semibold leading-tight" style={{ color: ink }}>{message.text}</span>
+                {message.badge && <span className="flex-shrink-0">{message.badge}</span>}
+              </span>
               {message.detail && (
                 <span className="mt-0.5 block truncate text-[0.8125rem]" style={{ color: soft }}>{message.detail}</span>
               )}

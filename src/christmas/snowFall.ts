@@ -109,14 +109,14 @@ export class SnowFall {
   }
 
   refreshMask(width: number, height: number) {
-    const style = this.map.getStyle();
-    if (!style) return;
+    if (!this.map.style) return;
     const fills: string[] = [];
     const lines: string[] = [];
-    for (const layer of style.layers) {
-      const sourceLayer = (layer as { 'source-layer'?: string })['source-layer'];
-      if (sourceLayer === 'water' && layer.type === 'fill') fills.push(layer.id);
-      if (sourceLayer === 'waterway' && layer.type === 'line') lines.push(layer.id);
+    // getStyle() would serialize the whole style
+    for (const id of this.map.getLayersOrder()) {
+      const layer = this.map.getLayer(id);
+      if (layer?.sourceLayer === 'water' && layer.type === 'fill') fills.push(id);
+      if (layer?.sourceLayer === 'waterway' && layer.type === 'line') lines.push(id);
     }
     const columns = Math.ceil(width / MASK_STEP);
     const rows = Math.ceil(height / MASK_STEP);
@@ -173,7 +173,9 @@ export class SnowFall {
 
   maskIsStale(zoom: number): boolean {
     if (!this.mask) return true;
-    return Math.abs(zoom - this.mask.zoom) > 0.3 && performance.now() - this.maskedAt > 350;
+    // zooming in stays inside the known area, so the mask holds until the map settles
+    const tolerance = zoom > this.mask.zoom ? 1.2 : 0.3;
+    return Math.abs(zoom - this.mask.zoom) > tolerance && performance.now() - this.maskedAt > 350;
   }
 
   onLand(mx: number, my: number): boolean {
