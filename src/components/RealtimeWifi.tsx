@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { motion, useAnimation } from 'framer-motion';
 
 const WIFI_LEVELS = [
@@ -18,23 +18,39 @@ export interface RealtimeWifiProps {
 
 export function RealtimeWifi({ size = 14, className = '', label }: RealtimeWifiProps) {
   const controls = useAnimation();
+  const iconRef = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
+    const icon = iconRef.current;
+    if (!icon) return;
     let cancelled = false;
+    let timer = 0;
     const beat = async () => {
       await controls.start('fadeOut');
       if (!cancelled) controls.start('fadeIn');
     };
-    void beat();
-    const timer = window.setInterval(beat, PULSE_MS);
+    // the pulse repaints on every frame, even behind a closed sheet: only run it in view
+    const observer = new IntersectionObserver(entries => {
+      const visible = entries[entries.length - 1].isIntersecting;
+      if (visible && !timer) {
+        void beat();
+        timer = window.setInterval(beat, PULSE_MS);
+      } else if (!visible && timer) {
+        window.clearInterval(timer);
+        timer = 0;
+      }
+    });
+    observer.observe(icon);
     return () => {
       cancelled = true;
+      observer.disconnect();
       window.clearInterval(timer);
     };
   }, [controls]);
 
   return (
     <svg
+      ref={iconRef}
       width={size}
       height={size}
       viewBox="0 0 24 24"

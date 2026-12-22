@@ -64,6 +64,7 @@ const getContent = (language: 'fr' | 'en'): { tabs: [string, string]; data: Sect
       ],
       sources: [
         { label: 'Mobilités M, open data', url: 'https://data.mobilites-m.fr/' },
+        { label: 'Bus Tracker, live vehicles (GPL-3.0)', url: 'https://github.com/kevinbioj/bus-tracker-2' },
         { label: 'ATMO Auvergne-Rhône-Alpes', url: 'https://www.atmo-auvergnerhonealpes.fr/' },
         { label: 'Base Adresse Nationale', url: 'https://adresse.data.gouv.fr/' },
         { label: 'MapTiler', url: 'https://www.maptiler.com/copyright/' },
@@ -115,6 +116,7 @@ const getContent = (language: 'fr' | 'en'): { tabs: [string, string]; data: Sect
     ],
     sources: [
       { label: 'Mobilités M, données ouvertes', url: 'https://data.mobilites-m.fr/' },
+      { label: 'Bus Tracker, véhicules en direct (GPL-3.0)', url: 'https://github.com/kevinbioj/bus-tracker-2' },
       { label: 'ATMO Auvergne-Rhône-Alpes', url: 'https://www.atmo-auvergnerhonealpes.fr/' },
       { label: 'Base Adresse Nationale', url: 'https://adresse.data.gouv.fr/' },
       { label: 'MapTiler', url: 'https://www.maptiler.com/copyright/' },

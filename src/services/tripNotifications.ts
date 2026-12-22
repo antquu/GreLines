@@ -16,9 +16,26 @@ export function setNotificationsEnabled(value: boolean): void {
   }
 }
 
+let knownPermission: NotificationPermission | null = null;
+let permissionWatched = false;
+
+const forgetPermission = () => { knownPermission = null; };
+
+function watchPermission(): void {
+  if (permissionWatched || typeof document === 'undefined') return;
+  permissionWatched = true;
+  document.addEventListener('visibilitychange', forgetPermission);
+  void navigator.permissions?.query({ name: 'notifications' })
+    .then(status => status.addEventListener('change', forgetPermission))
+    .catch(() => {});
+}
+
+// Notification.permission blocks on the browser process, and panels read it on every render
 export function notificationPermission(): NotificationPermission | 'unsupported' {
   if (typeof Notification === 'undefined') return 'unsupported';
-  return Notification.permission;
+  watchPermission();
+  knownPermission ??= Notification.permission;
+  return knownPermission;
 }
 
 export async function requestNotificationPermission(): Promise<boolean> {
@@ -29,6 +46,8 @@ export async function requestNotificationPermission(): Promise<boolean> {
     return (await Notification.requestPermission()) === 'granted';
   } catch {
     return false;
+  } finally {
+    forgetPermission();
   }
 }
 

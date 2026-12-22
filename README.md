@@ -187,6 +187,15 @@ après une actualisation de la page ou une interruption du navigateur.
 * Écran de fin de trajet dans le même style que les popups du site
 * Commande `nav.random` dans la console de dev (touche `²`) et bouton dans les réglages pour lancer un trajet de test
 
+### Suivi des lignes en direct
+
+* Bouton sur la carte mobile : les lignes aux alentours, puis toutes les autres dans une sheet
+* Véhicules de la ligne choisie affichés et déplacés sur la carte, avec leur tracé
+* Position GPS signalée par un point vert (Tougo) ; ailleurs, position calculée d'après les horaires
+* Réseau M réso uniquement pour l'instant
+* Données fournies par [Bus Tracker](https://bus-tracker.fr), projet libre de Kevin Biojout
+  sous licence GPL-3.0 : [kevinbioj/bus-tracker-2](https://github.com/kevinbioj/bus-tracker-2)
+
 ### Partage de trajet et voyageurs en direct
 
 * Lien de suivi `/share/<jeton>` à envoyer à un proche, ouvert sans compte ni application

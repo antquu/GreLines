@@ -8,6 +8,8 @@ import type { ForwardedRef } from 'react';
 import type maplibregl from 'maplibre-gl';
 import MapLibreMap, { Marker, Source, Layer } from 'react-map-gl/maplibre';
 import { LiveFollowMarker } from './LiveFollowMarker';
+import { FollowedLineLayer } from './FollowedLineLayer';
+import { useFollowedLineShape } from '../hooks/useFollowedLineShape';
 import { FaWheelchair } from 'react-icons/fa';
 import { useAccessibleStops } from '../hooks/useAccessibleStops';
 import { detectDeviceTier, mapPixelRatio } from '../utils/deviceTier';
@@ -16,7 +18,7 @@ import type { Line, Stop } from '../types';
 import type { MapRef as MapLibreRef, MapLayerMouseEvent, MapLayerTouchEvent } from 'react-map-gl/maplibre';
 import type { AddressResult } from '../services/geocoding';
 import type { LineGeometry, ServedStopPoint } from '../services/lineShapes';
-import { stopIsNearAny, snapStopToLines } from '../services/lineShapes';
+import { stopIsNearAny, stopIsOnLine, snapStopToLines } from '../services/lineShapes';
 import { getCachedStopLines, getStopLines } from '../services/api';
 import { getGtfsLinesForStopSync } from '../services/gtfsNetwork';
 import { isSncfStopId } from '../services/sncfNetwork';
@@ -99,6 +101,8 @@ interface MapProps {
   showRouteIntermediates?: boolean;
 
   liveMarker?: { lat: number; lon: number; avatar: string; color: string } | null;
+
+  hideFollowedLine?: boolean;
 }
 
 const MAX_LABEL_LINE_BADGES = 3;
@@ -218,6 +222,18 @@ const sharedCirclePaint = (color: string) => ({
 });
 
 const MAX_DOM_LABELS = 40;
+
+const STOP_LABEL_MIN_ZOOM = 15;
+const ROUTE_BADGE_MIN_ZOOM = 11.5;
+
+// below the label zoom, nothing on screen depends on the bounds until the map settles
+const canSkipLiveViewport = (previous: number, next: number): boolean =>
+  previous < STOP_LABEL_MIN_ZOOM &&
+  next < STOP_LABEL_MIN_ZOOM &&
+  (previous >= ROUTE_BADGE_MIN_ZOOM) === (next >= ROUTE_BADGE_MIN_ZOOM);
+
+const PADDING_EVENT = { paddingOnly: true };
+const PADDING_SETTLE_MS = 120;
 
 
 export interface MapRef {
@@ -441,7 +457,7 @@ const animateFeatureCollectionProgress = (
 };
 
 const MapComponentBase = (
-  { stops, selectedStop, currentLocation, onStopClick, selectedAddress, alwaysLabelledStopIds = null, disruptedLineIds, routeStart, routeEnd, routeLine, routeStops = null, routeLineBadges = null, carpoolLines = [], lineGeometries = [], visibleStopPoints, onCenterChange, onUserPan, onMoveSettled, pickMode, onMapClick, onLongPress, isDarkMode = false, sharedMobility = EMPTY_SHARED_MOBILITY, onSharedSelect, focusedShared = null, highlightedVehicleId = null, stopsOpacity = 1, routeOpacity = 1, showRouteIntermediates = false, liveMarker = null }: MapProps,
+  { stops, selectedStop, currentLocation, onStopClick, selectedAddress, alwaysLabelledStopIds = null, disruptedLineIds, routeStart, routeEnd, routeLine, routeStops = null, routeLineBadges = null, carpoolLines = [], lineGeometries = [], visibleStopPoints, onCenterChange, onUserPan, onMoveSettled, pickMode, onMapClick, onLongPress, isDarkMode = false, sharedMobility = EMPTY_SHARED_MOBILITY, onSharedSelect, focusedShared = null, highlightedVehicleId = null, stopsOpacity = 1, routeOpacity = 1, showRouteIntermediates = false, liveMarker = null, hideFollowedLine = false }: MapProps,
   ref: ForwardedRef<MapRef>
 ) => {
   const { settings: perf } = usePerfSettings();
@@ -459,7 +475,19 @@ const MapComponentBase = (
 
   const mapStyleUrl = isDarkMode ? DARK_MODE_MAP_STYLE_URL : LIGHT_MODE_MAP_STYLE_URL;
 
+  const followedShape = useFollowedLineShape();
+  const followedStops = useMemo(() => {
+    const served = followedShape?.stops;
+    if (!followedShape || !served?.length) return null;
+    return stops.filter(stop => stopIsOnLine(stop, served)).map(stop => {
+      const snapped = snapStopToLines(stop, [followedShape.geometry], 80);
+      return { ...stop, lat: snapped?.lat ?? stop.lat, lon: snapped?.lon ?? stop.lon, lineColor: followedShape.color };
+    });
+  }, [stops, followedShape]);
+
   const mapStops = useMemo(() => {
+    if (followedStops && !hideFollowedLine) return followedStops;
+
     let filtered = visibleStopPoints
       ? stops.filter(stop => stopIsNearAny(stop, visibleStopPoints))
       : stops;
@@ -483,7 +511,7 @@ const MapComponentBase = (
     }
 
     return filtered;
-  }, [stops, visibleStopPoints, lineGeometries, selectedStop, perf.markerCap]);
+  }, [stops, visibleStopPoints, lineGeometries, selectedStop, perf.markerCap, followedStops, hideFollowedLine]);
 
   const mapStopsVisible = useMemo(() => (focusedShared ? [] : mapStops), [focusedShared, mapStops]);
 
@@ -570,7 +598,7 @@ const MapComponentBase = (
 
   const hasLines = perf.lineShapes && !focusedShared && linesFeatureCollection.features.length > 0;
 
-  const showStopLabels = perf.stopLabels && mapState.zoom >= 15;
+  const showStopLabels = perf.stopLabels && mapState.zoom >= STOP_LABEL_MIN_ZOOM;
   const accessibleStops = useAccessibleStops();
   const accessibilityMode = perf.accessibility;
   const stopScale = accessibilityMode ? 1.5 : 1;
@@ -644,6 +672,11 @@ const MapComponentBase = (
 
     const flush = () => {
       badgeFlushRef.current = null;
+      const map = mapRef.current?.getMap?.();
+      if (map?.isMoving() && map.getZoom() < STOP_LABEL_MIN_ZOOM) {
+        badgeFlushRef.current = window.setTimeout(flush, 240);
+        return;
+      }
       const batch = badgePendingRef.current;
       badgePendingRef.current = {};
       if (Object.keys(batch).length > 0) setStopLinesById(prev => ({ ...prev, ...batch }));
@@ -670,33 +703,6 @@ const MapComponentBase = (
     for (let i = 0; i < toStart; i += 1) void worker();
   }, [badgeCandidateIds]);
 
-  const renderStopLineBadges = useCallback((stopId: string) => {
-    if (!perf.stopLineBadges) return null;
-    const lines = sortStopPreviewLines(stopLinesById[stopId] || []);
-    if (lines.length === 0) return null;
-    const visible = lines.slice(0, MAX_LABEL_LINE_BADGES);
-    const hiddenCount = lines.length - visible.length;
-    return (
-      <span className="inline-flex items-center gap-1">
-        {visible.map(line => (
-          <LineBadge
-            key={line.id}
-            line={!line.hasTraffic && disruptedLineIds?.has(line.id) ? { ...line, hasTraffic: true } : line}
-            size={perf.accessibility ? 'sm' : 'xs'}
-          />
-        ))}
-        {hiddenCount > 0 && (
-          <span
-            className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-900/90 px-1 text-[0.5625rem] font-extrabold text-white shadow-sm"
-            title={`+${hiddenCount}`}
-          >
-            +{hiddenCount}
-          </span>
-        )}
-      </span>
-    );
-  }, [stopLinesById, perf.stopLineBadges, perf.accessibility, disruptedLineIds]);
-
   useEffect(() => {
     return () => {
       clearStopHoverTimer();
@@ -710,11 +716,11 @@ const MapComponentBase = (
   const onMoveSettledRef = useRef(onMoveSettled);
   useEffect(() => { onMoveSettledRef.current = onMoveSettled; }, [onMoveSettled]);
 
-  const updateViewport = useCallback(() => {
+  const updateViewport = useCallback((live = false) => {
     if (!mapRef.current) return;
     const bounds = mapRef.current.getBounds();
     const zoom = mapRef.current.getZoom();
-    setMapState({
+    setMapState(current => (live && current.bounds && canSkipLiveViewport(current.zoom, zoom) ? current : {
       bounds: {
         north: bounds.getNorth(),
         south: bounds.getSouth(),
@@ -722,21 +728,46 @@ const MapComponentBase = (
         west: bounds.getWest(),
       },
       zoom,
-    });
+    }));
     const center = mapRef.current.getCenter();
     onCenterChangeRef.current?.(center.lat, center.lng);
   }, []);
 
-  const handleMapMove = useCallback(throttle(updateViewport, 300), [updateViewport]);
+  const handleMapMove = useCallback(throttle(() => updateViewport(true), 300), [updateViewport]);
+
+  const settleTimerRef = useRef<number | null>(null);
+  const handleMapSettled = useCallback(() => {
+    if (settleTimerRef.current !== null) window.clearTimeout(settleTimerRef.current);
+    settleTimerRef.current = null;
+    updateViewport();
+    const center = mapRef.current?.getCenter();
+    if (center) onMoveSettledRef.current?.(center.lat, center.lng);
+  }, [updateViewport]);
+
+  // a dragged sheet changes the padding on every frame, each time with its own moveend
+  const handleMoveEnd = useCallback((event: object) => {
+    if (!('paddingOnly' in event)) {
+      handleMapSettled();
+      return;
+    }
+    if (settleTimerRef.current !== null) window.clearTimeout(settleTimerRef.current);
+    settleTimerRef.current = window.setTimeout(handleMapSettled, PADDING_SETTLE_MS);
+  }, [handleMapSettled]);
+
+  useEffect(() => () => {
+    if (settleTimerRef.current !== null) window.clearTimeout(settleTimerRef.current);
+  }, []);
 
   const [isMapMoving, setIsMapMoving] = useState(false);
   const movingIdleRef = useRef<number | null>(null);
 
+  // only the accessibility badges fade while the map moves
   const markMapMoving = useCallback(() => {
+    if (!accessibilityMode) return;
     setIsMapMoving(true);
     if (movingIdleRef.current !== null) window.clearTimeout(movingIdleRef.current);
     movingIdleRef.current = window.setTimeout(() => setIsMapMoving(false), 220);
-  }, []);
+  }, [accessibilityMode]);
 
   useEffect(() => () => {
     if (movingIdleRef.current !== null) window.clearTimeout(movingIdleRef.current);
@@ -816,7 +847,7 @@ const MapComponentBase = (
       pendingPaddingRef.current = null;
       const current = map.getPadding();
       if (Math.abs((current.bottom ?? 0) - px) < 1) return;
-      map.setPadding({ top: 0, left: 0, right: 0, bottom: px });
+      map.setPadding({ top: 0, left: 0, right: 0, bottom: px }, PADDING_EVENT);
     },
     distancePx: (a, b) => {
       const map = mapRef.current?.getMap?.();
@@ -1205,6 +1236,14 @@ const MapComponentBase = (
     }, LONG_PRESS_MS);
   }, [cancelLongPress, onLongPress]);
 
+  // as an onTouchMove prop, react-map-gl would query the rendered features on every touchmove
+  useEffect(() => {
+    const map = mapRef.current?.getMap?.();
+    if (!map) return;
+    map.on('touchmove', cancelLongPress);
+    return () => { map.off('touchmove', cancelLongPress); };
+  }, [cancelLongPress, stopsLayerReady]);
+
   const MOUSE_TOLERANCE_PX = 6;
   const stopWatchingMouseRef = useRef<(() => void) | null>(null);
 
@@ -1415,13 +1454,9 @@ const MapComponentBase = (
           markMapMoving();
           handleMapMove();
         }}
-        onMoveEnd={() => {
-          updateViewport();
-          const center = mapRef.current?.getCenter();
-          if (center) onMoveSettledRef.current?.(center.lat, center.lng);
-        }}
+        onMoveEnd={handleMoveEnd}
         onDragStart={() => onUserPanRef.current?.()}
-        onZoomEnd={updateViewport}
+        onZoomEnd={() => updateViewport()}
         interactiveLayerIds={[STOPS_LAYER_ID, STOPS_HIT_LAYER_ID]}
         cursor={hoveredStopId ? 'pointer' : undefined}
         onMouseMove={handleMapMouseMove}
@@ -1432,7 +1467,6 @@ const MapComponentBase = (
         onClick={handleMapClick}
         onContextMenu={handleMapContextMenu}
         onTouchStart={handleTouchStart}
-        onTouchMove={cancelLongPress}
         onTouchEnd={cancelLongPress}
         onTouchCancel={cancelLongPress}
       >
@@ -1678,7 +1712,7 @@ const MapComponentBase = (
           </Source>
         )}
 
-        {routeLineBadges && mapState.zoom >= 11.5 && routeLineBadges.map(badge => (
+        {routeLineBadges && mapState.zoom >= ROUTE_BADGE_MIN_ZOOM && routeLineBadges.map(badge => (
           <Marker
             key={`route-badge-${badge.legIndex}`}
             longitude={badge.lon}
@@ -1736,6 +1770,8 @@ const MapComponentBase = (
         {liveMarker && (
           <LiveFollowMarker lat={liveMarker.lat} lon={liveMarker.lon} avatar={liveMarker.avatar} color={liveMarker.color} opacity={routeOpacity} />
         )}
+
+        <FollowedLineLayer shape={followedShape} beforeId={stopsLayerReady ? STOPS_LAYER_ID : undefined} hidden={hideFollowedLine} />
 
         {stopsLayerReady && sharedMobility.citiz.length > 0 && (
           <Source
@@ -1823,61 +1859,18 @@ const MapComponentBase = (
           </Marker>
         ))}
 
-        {labelledStops.map(stop => {
-          const accessible = isStopAccessible(accessibleStops, stop);
-          return (
-          <Marker key={`label-${stop.id}`} longitude={stop.lon} latitude={stop.lat} anchor="bottom">
-            {accessibilityMode && accessible && (
-              <div
-                className="mx-auto mb-1 flex items-center justify-center rounded-xl border-2"
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderColor: '#22c55e',
-                  backgroundColor: isDarkMode ? 'rgba(var(--gl-ink-rgb), 0.94)' : 'rgba(255, 255, 255, 0.96)',
-                  boxShadow: '0 2px 6px rgba(0, 0, 0, 0.2)',
-                  opacity: isMapMoving ? 0.25 : 1,
-                  transition: 'opacity 180ms ease-out',
-                  pointerEvents: 'none',
-                }}
-              >
-                <FaWheelchair style={{ width: 20, height: 20, color: '#22c55e' }} />
-              </div>
-            )}
-            <div
-              style={{
-                marginBottom: accessibilityMode ? '16px' : '10px',
-                whiteSpace: 'nowrap',
-                fontSize: accessibilityMode ? '15px' : '11px',
-                fontWeight: 600,
-                color: isDarkMode ? '#f8fafc' : '#0f172a',
-                backgroundColor: isDarkMode ? 'rgba(var(--gl-ink-rgb), 0.92)' : 'rgba(255, 255, 255, 0.92)',
-                padding: accessibilityMode ? '4px 9px' : '2px 6px',
-                borderRadius: accessibilityMode ? '9px' : '6px',
-                boxShadow: '0 1px 3px rgba(0, 0, 0, 0.15)',
-                pointerEvents: 'none',
-                letterSpacing: '0.01em',
-              }}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                {isSncfStopId(stop.id) && (
-                  <img src={badgeImage('/assets/sncf-reseau.svg')} alt="SNCF" className="h-[1.25em] w-auto flex-shrink-0" />
-                )}
-                <span>
-                  {stop.name}
-                  {accessible && !accessibilityMode && (
-                    <FaWheelchair
-                      className="ml-1 inline-block h-[0.85em] w-[0.85em] align-baseline text-blue-500"
-                      aria-hidden
-                    />
-                  )}
-                </span>
-                {renderStopLineBadges(stop.id)}
-              </span>
-            </div>
-          </Marker>
-          );
-        })}
+        {labelledStops.map(stop => (
+          <StopLabel
+            key={`label-${stop.id}`}
+            stop={stop}
+            accessible={isStopAccessible(accessibleStops, stop)}
+            accessibilityMode={accessibilityMode}
+            faded={accessibilityMode && isMapMoving}
+            isDarkMode={isDarkMode}
+            lines={perf.stopLineBadges ? stopLinesById[stop.id] : undefined}
+            disruptedLineIds={disruptedLineIds}
+          />
+        ))}
 
         {selectedAddress && (
           <Marker
@@ -1918,6 +1911,99 @@ const MapComponentBase = (
     </div>
   );
 };
+
+const StopLineBadges = ({ lines, accessibilityMode, disruptedLineIds }: {
+  lines: Line[];
+  accessibilityMode: boolean;
+  disruptedLineIds?: Set<string>;
+}) => {
+  const sorted = sortStopPreviewLines(lines);
+  if (sorted.length === 0) return null;
+  const visible = sorted.slice(0, MAX_LABEL_LINE_BADGES);
+  const hiddenCount = sorted.length - visible.length;
+  return (
+    <span className="inline-flex items-center gap-1">
+      {visible.map(line => (
+        <LineBadge
+          key={line.id}
+          line={!line.hasTraffic && disruptedLineIds?.has(line.id) ? { ...line, hasTraffic: true } : line}
+          size={accessibilityMode ? 'sm' : 'xs'}
+        />
+      ))}
+      {hiddenCount > 0 && (
+        <span
+          className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-900/90 px-1 text-[0.5625rem] font-extrabold text-white shadow-sm"
+          title={`+${hiddenCount}`}
+        >
+          +{hiddenCount}
+        </span>
+      )}
+    </span>
+  );
+};
+
+const StopLabel = memo(function StopLabel({ stop, accessible, accessibilityMode, faded, isDarkMode, lines, disruptedLineIds }: {
+  stop: Stop;
+  accessible: boolean;
+  accessibilityMode: boolean;
+  faded: boolean;
+  isDarkMode: boolean;
+  lines?: Line[];
+  disruptedLineIds?: Set<string>;
+}) {
+  return (
+    <Marker longitude={stop.lon} latitude={stop.lat} anchor="bottom">
+      {accessibilityMode && accessible && (
+        <div
+          className="mx-auto mb-1 flex items-center justify-center rounded-xl border-2"
+          style={{
+            width: 34,
+            height: 34,
+            borderColor: '#22c55e',
+            backgroundColor: isDarkMode ? 'rgba(var(--gl-ink-rgb), 0.94)' : 'rgba(255, 255, 255, 0.96)',
+            boxShadow: '0 2px 6px rgba(0, 0, 0, 0.2)',
+            opacity: faded ? 0.25 : 1,
+            transition: 'opacity 180ms ease-out',
+            pointerEvents: 'none',
+          }}
+        >
+          <FaWheelchair style={{ width: 20, height: 20, color: '#22c55e' }} />
+        </div>
+      )}
+      <div
+        style={{
+          marginBottom: accessibilityMode ? '16px' : '10px',
+          whiteSpace: 'nowrap',
+          fontSize: accessibilityMode ? '15px' : '11px',
+          fontWeight: 600,
+          color: isDarkMode ? '#f8fafc' : '#0f172a',
+          backgroundColor: isDarkMode ? 'rgba(var(--gl-ink-rgb), 0.92)' : 'rgba(255, 255, 255, 0.92)',
+          padding: accessibilityMode ? '4px 9px' : '2px 6px',
+          borderRadius: accessibilityMode ? '9px' : '6px',
+          boxShadow: '0 1px 3px rgba(0, 0, 0, 0.15)',
+          pointerEvents: 'none',
+          letterSpacing: '0.01em',
+        }}
+      >
+        <span className="inline-flex items-center gap-1.5">
+          {isSncfStopId(stop.id) && (
+            <img src={badgeImage('/assets/sncf-reseau.svg')} alt="SNCF" className="h-[1.25em] w-auto flex-shrink-0" />
+          )}
+          <span>
+            {stop.name}
+            {accessible && !accessibilityMode && (
+              <FaWheelchair
+                className="ml-1 inline-block h-[0.85em] w-[0.85em] align-baseline text-blue-500"
+                aria-hidden
+              />
+            )}
+          </span>
+          {lines && <StopLineBadges lines={lines} accessibilityMode={accessibilityMode} disruptedLineIds={disruptedLineIds} />}
+        </span>
+      </div>
+    </Marker>
+  );
+});
 
 const SharedPin = memo(function SharedPin({ pin, highlighted = false }: { pin: SharedPinData; highlighted?: boolean }) {
   const color = SHARED_COLORS[pin.operator];

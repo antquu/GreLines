@@ -19,6 +19,7 @@ const resultCache = new Map<string, LineGeometry | null>();
 
 function toSemCode(lineId: string): string {
   let id = lineId.trim();
+  if (/^(?:SE2|TPV|GSV)[:_]/.test(id)) return id.replace(':', '_').toUpperCase();
   if (id.startsWith('SEM:')) id = id.slice(4);
   if (id.startsWith('SEM_')) id = id.slice(4);
   return `SEM_${id.toUpperCase()}`;
@@ -375,7 +376,7 @@ const stopsInflightCache = new Map<string, Promise<ServedStopPoint[] | null>>();
 
 function toSemRouteId(lineId: string): string {
   let id = lineId.trim();
-  if (id.startsWith('SEM:')) return id;
+  if (/^(?:SEM|SE2|TPV|GSV):/.test(id)) return id;
   if (id.startsWith('SEM_')) id = id.slice(4);
   return `SEM:${id.toUpperCase()}`;
 }
@@ -561,6 +562,15 @@ function projectOntoSegmentMetres(
   const lat = point.lat + cy / METRES_PER_DEG_LAT;
   const lon = point.lon + cx / METRES_PER_DEG_LON_AT_45;
   return { distSq, lat, lon };
+}
+
+// Arrêts d'une seule ligne : un même nom ne suffit pas, plusieurs communes ont une « Mairie »
+export function stopIsOnLine(stop: { lat: number; lon: number; name?: string }, points: ServedStopPoint[]): boolean {
+  const key = stopNameKey(stop.name);
+  return points.some(point => {
+    const metres = distanceMeters(stop, point);
+    return metres <= 35 || (metres <= 400 && key !== '' && stopNameKey(point.name) === key);
+  });
 }
 
 export function snapStopToLines(

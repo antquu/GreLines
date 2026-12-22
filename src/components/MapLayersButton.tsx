@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { Square3Stack3DIcon } from '@heroicons/react/24/solid';
 import { SHARED_OPERATORS, SHARED_OPERATOR_LABELS, type SharedOperator } from '../services/sharedMobility';
 import { tx } from '../i18n';
+import { MAP_LAYER_SLOT_HEIGHT } from '../utils/mapLayers';
 
 interface MapLayersButtonProps {
   language: 'fr' | 'en';
@@ -26,7 +27,6 @@ const LOGOS: Record<SharedOperator, { file: string; x0: number; x1: number; y0: 
 
 const WIDTH = 48;
 const LOGO_WIDTH = 32;
-const SLOT_HEIGHT = 42;
 
 function OperatorLogo({ operator }: { operator: SharedOperator }) {
   const box = LOGOS[operator];
@@ -102,7 +102,7 @@ export function MapLayersButton({
       >
       <motion.div
         animate={{
-          height: isOpen ? SLOT_HEIGHT * available.length + WIDTH : WIDTH,
+          height: isOpen ? MAP_LAYER_SLOT_HEIGHT * available.length + WIDTH : WIDTH,
           borderRadius: isOpen ? 24 : 999,
         }}
         transition={{ duration: 0.24, ease: [0.32, 0.72, 0, 1] }}
@@ -122,7 +122,7 @@ export function MapLayersButton({
               }`}
               tabIndex={isOpen ? 0 : -1}
               className="flex w-full flex-shrink-0 items-center justify-center transition active:bg-slate-800"
-              style={{ height: SLOT_HEIGHT }}
+              style={{ height: MAP_LAYER_SLOT_HEIGHT }}
             >
               <span
                 className="transition-all duration-200"

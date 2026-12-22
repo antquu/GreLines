@@ -167,6 +167,12 @@ import { buildStopSearchIndex, foldSearchText, inServedZones, matchStops } from 
 import { useStopUrlSync } from './hooks/useStopUrlSync';
 import { screenFromPath, useScreenUrl } from './hooks/useScreenUrl';
 import { MapLayersButton } from './components/MapLayersButton';
+import { MAP_LAYER_SLOT_HEIGHT } from './utils/mapLayers';
+import { FollowLineButton } from './components/FollowLineButton';
+import { CgTrack } from 'react-icons/cg';
+import { FollowLineSheet } from './components/FollowLineSheet';
+import { useNearbyLines } from './hooks/useNearbyLines';
+import { getFollowed, isMresoId, subscribeFollowedLine } from './services/busTracker';
 import { readCampaign, recordCampaignVisit } from './services/campaign';
 import { resolveStopFromUrlId } from './services/stopAliases';
 import { useDebouncedValue } from './hooks/useDebouncedValue';
@@ -180,6 +186,8 @@ import { setSavedPlace, type SavedPlaceKind } from './services/savedPlaces';
 export type MapPickTarget = 'from' | 'to' | 'via' | SavedPlaceKind;
 
 const SHARED_CITY_RADIUS_METERS = 12_000;
+const MRESO_CENTER = { lat: 45.1885, lon: 5.7245 };
+const MRESO_RADIUS_METERS = 45_000;
 
 const MAP_PADDING_MAX_RATIO = 0.62;
 const MAP_PIN_MAGNET_PX = 28;
@@ -283,7 +291,8 @@ function App() {
     );
   }, []);
   const handleMapCenterChange = useCallback((lat: number, lon: number) => {
-    if (exploringMapRef.current) placeMapPin(lat, lon);
+    // moving the pin re-renders the whole app, so wait for the map to stop
+    if (exploringMapRef.current && !mapRef.current?.isMoving()) placeMapPin(lat, lon);
     setMapArea(lat, lon);
     setSearchFocus(lat, lon);
     setMapCenter(current => {
@@ -431,6 +440,11 @@ function App() {
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
     return `${Math.round(p * vh + 12 + lift)}px`;
   });
+  const followLineLift = useMotionValue(56);
+  const followLineButtonBottom = useTransform([sheetProgress, layersLift, followLineLift], ([p, layers, lift]: number[]) => {
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    return `${Math.round(p * vh + 12 + layers + lift)}px`;
+  });
   const mapControlsOpacity = useTransform(sheetProgress, [0, 0.22, 0.55], [1, 1, 0]);
   const geolocButtonScale = useTransform(sheetProgress, [0, 0.22, 0.55], [1, 1, 0.85]);
   const layersButtonPointer = useTransform<number, string>(sheetProgress, p => (p > 0.45 ? 'none' : 'auto'));
@@ -492,6 +506,21 @@ function App() {
       ),
     );
   }, [mapCenter, sharedMobility]);
+
+  const followLift = sharedOperatorsNearby.length === 0 ? 0 : 56 + (isMapLayersOpen ? MAP_LAYER_SLOT_HEIGHT * sharedOperatorsNearby.length : 0);
+  useEffect(() => {
+    const lift = animate(followLineLift, followLift, { duration: 0.24, ease: [0.32, 0.72, 0, 1] });
+    return () => lift.stop();
+  }, [followLift, followLineLift]);
+
+  const [isFollowMenuOpen, setIsFollowMenuOpen] = useState(false);
+  const [isFollowSheetOpen, setIsFollowSheetOpen] = useState(false);
+  const [settledCenter, setSettledCenter] = useState<{ lat: number; lon: number } | null>(null);
+  const followedLine = useSyncExternalStore(subscribeFollowedLine, getFollowed);
+  const [followToastLine, setFollowToastLine] = useState(followedLine);
+  useEffect(() => { setFollowToastLine(followedLine); }, [followedLine]);
+  const canFollowLines = !IS_CITY_SITE && (followedLine !== null || (mapCenter !== null
+    && haversineMeters(mapCenter.lat, mapCenter.lon, MRESO_CENTER.lat, MRESO_CENTER.lon) <= MRESO_RADIUS_METERS));
 
   const visibleSharedMobility = useMemo<SharedMobilityData>(() => ({
     citiz: hiddenSharedLayers.has('citiz') ? [] : sharedMobility.citiz,
@@ -1054,6 +1083,8 @@ function App() {
     });
   }, [cmsRevision]);
   const allLinesLookup = useMemo(() => buildLineLookup(allLines), [allLines]);
+  const nearbyLines = useNearbyLines(stops, settledCenter ?? mapCenter, allLinesLookup, isFollowMenuOpen || isFollowSheetOpen);
+  const mresoLines = useMemo(() => allLines.filter(line => isMresoId(line.id)), [allLines]);
   const [sncfTraceRevision, setSncfTraceRevision] = useState(0);
   useEffect(() => onSncfTraceReady(() => setSncfTraceRevision(revision => revision + 1)), []);
 
@@ -2450,6 +2481,11 @@ function App() {
   const [homeSnap, setHomeSnap] = useState(0);
   const followPayload = followToken ? followState.payload : null;
 
+  const hideFollowedLine = isSidebarOpen || selectedLine !== null || selectedAddress !== null || sharedSelection !== null
+    || timetableTarget !== null || selectedRouteItinerary !== null || isRouteSidebarOpen || isNavigationOpen
+    || isJourneyPickerOpen || isLinesExplorerOpen || isTrafficPanelOpenMobile || isSettingsOpen || isAccountOpen
+    || isFavoritesOpen || mapPickTarget !== null || followToken !== null;
+
   const mapFollowsUserRef = useRef(false);
   mapFollowsUserRef.current = isMobile && !exploringMap && !selectedStop && !selectedAddress && !selectedLine
     && !isRouteSidebarOpen && !followToken && !mapPickTarget && !sharedSelection;
@@ -2631,6 +2667,7 @@ function App() {
       stopsOpacity={followToken && !followMinimized ? 0 : 1}
       routeOpacity={showFollow && followMinimized ? 0.5 : 1}
       liveMarker={followToken ? followMarker : null}
+      hideFollowedLine={hideFollowedLine}
       lineGeometries={lineGeometries}
       carpoolLines={carpoolMapLines}
       onCenterChange={handleMapCenterChange}
@@ -2642,6 +2679,7 @@ function App() {
         setExploringMap(true);
       }}
       onMoveSettled={(lat, lon) => {
+        setSettledCenter({ lat, lon });
         if (!currentLocation) return;
         const gap = mapRef.current?.distancePx({ lat, lon }, currentLocation);
         if (gap === null || gap === undefined) return;
@@ -2725,6 +2763,17 @@ function App() {
         isLight={effectiveTheme === 'light'}
         durationMs={3000}
         onDismiss={() => setLocationError(null)}
+      />
+      <Toast
+        message={followToastLine ? {
+          id: `follow-${followToastLine.id}`,
+          text: tx(language === 'fr').followLine.youFollow,
+          icon: <CgTrack className="h-5 w-5" />,
+          badge: <LineBadge line={followToastLine} size="sm" />,
+        } : null}
+        isLight={effectiveTheme === 'light'}
+        durationMs={3000}
+        onDismiss={() => setFollowToastLine(null)}
       />
       <div className="absolute inset-0 z-0">
         {error ? (
@@ -3184,6 +3233,21 @@ function App() {
               scale={geolocButtonScale}
               pointerEvents={layersButtonPointer}
             />
+
+            {canFollowLines && (
+              <FollowLineButton
+                language={language}
+                isOpen={isFollowMenuOpen}
+                onToggle={() => setIsFollowMenuOpen(open => !open)}
+                onClose={() => setIsFollowMenuOpen(false)}
+                onOpenSheet={() => { setIsFollowMenuOpen(false); setIsFollowSheetOpen(true); }}
+                nearby={nearbyLines}
+                bottom={followLineButtonBottom}
+                opacity={mapControlsOpacity}
+                scale={geolocButtonScale}
+                pointerEvents={layersButtonPointer}
+              />
+            )}
             </>
           )}
 
@@ -3972,6 +4036,18 @@ function App() {
             setIsLinesExplorerOpen(false);
             handleLineSearchSelect(line);
           }}
+          language={language}
+          theme={effectiveTheme}
+        />
+      )}
+
+      {isMobile && !IS_CITY_SITE && (
+        <FollowLineSheet
+          isOpen={isFollowSheetOpen}
+          onClose={() => setIsFollowSheetOpen(false)}
+          lines={mresoLines}
+          nearby={nearbyLines}
+          disruptedLineIds={disruptedLineCodes}
           language={language}
           theme={effectiveTheme}
         />
